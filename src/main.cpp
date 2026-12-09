@@ -264,7 +264,7 @@ void publishDiscovery(const char *component, const char *key, const char *name,
 
 void publishAllDiscovery() {
   // expire_after makes HA show "unavailable" (a gap in history) when values
-  // stop arriving, e.g. the sensor is off the wrist. force_update makes HA
+  // stop arriving, e.g. the sensor is off the finger. force_update makes HA
   // record every reading, not just changes, so InfluxDB has evenly spaced
   // points for Grafana.
   publishDiscovery("sensor", "bpm", "Heart Rate", MQTT_TOPIC_HEARTRATE,
@@ -560,7 +560,7 @@ void publishReadings() {
     contactPublished = true;
   }
 
-  // Off the wrist: publish nothing. HA expires the values (exp_aft), so
+  // Sensor off: publish nothing. HA expires the values (exp_aft), so
   // history and InfluxDB show a gap instead of misleading zeros.
   if (now - lastHrPublish >= HEARTRATE_PUBLISH_INTERVAL) {
     lastHrPublish = now;

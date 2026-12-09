@@ -3,9 +3,8 @@
 
 // ---- Sensor ----------------------------------------------------------------
 // LED drive current: 0x1F = 6.4 mA, 0x3F = 12.5 mA, 0x7F = 25 mA, 0xFF = 50 mA.
-// The wrist needs more light than a fingertip. Raise it if the "IR" value in
-// the serial log is low or the pulse is weak; lower it if IR is near 262143
-// (saturated).
+// Raise it if the "IR" value in the serial log is low or the pulse is weak;
+// lower it if IR is near 262143 (saturated).
 #define LED_POWER 0x7F
 
 // ADC full scale in nA: 2048, 4096, 8192 or 16384. Larger = less likely to
@@ -13,14 +12,14 @@
 #define ADC_RANGE 16384
 
 // Raw IR level above which the sensor counts as "on skin". Check the serial
-// log with the sensor off and on the wrist and pick a value in between.
+// log with the sensor off and on the finger and pick a value in between.
 #define CONTACT_THRESHOLD 20000
 
 // I2C clock. 100 kHz is plenty for 100 samples/s and tolerates a longer
-// cable to the wrist; use 400000 only with short wires.
+// cable to the hand; use 400000 only with short wires.
 #define I2C_CLOCK 100000
 
-// SpO2 from a wrist PPG with red/IR LEDs is unreliable, so it is off by
+// SpO2 from this red/IR setup is unreliable, so it is off by
 // default. Set to 1 to publish it anyway (fingertip placement works better).
 #define ENABLE_SPO2 0
 
@@ -52,7 +51,7 @@
 
 // ---- Debug -------------------------------------------------------------------
 // 1 = stream "ir,filtered" at 100 Hz for the Arduino/PlatformIO serial plotter
-// (useful for finding a good spot on the wrist). 0 = one status line per second.
+// (useful for finding a good spot and strap pressure). 0 = one status line per second.
 #define DEBUG_PLOT 0
 
 #endif

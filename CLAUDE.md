@@ -1,11 +1,11 @@
 # Heart Rate Monitor
 
-Real-time heart rate monitoring using a Wemos D1 Mini and a wrist-worn MAX30102 sensor, to track viewers' heart rate, HRV and "stress" while watching sports at home. Up to 8 devices (one per viewer).
+Real-time heart rate monitoring using a Wemos D1 Mini and a MAX30102 sensor strapped to a fingertip, to track viewers' heart rate, HRV and "stress" while watching sports at home. Up to 8 devices (one per viewer).
 
 ## Hardware
 
 - **Microcontroller**: [Wemos D1 Mini (ESP8266)](https://www.amazon.com/dp/B0CL9CTXZH)
-- **Sensor**: [MAX30102 Heart Rate/Pulse Oximeter](https://www.amazon.com/dp/B0FLCWSFBK), worn on the wrist
+- **Sensor**: [MAX30102 Heart Rate/Pulse Oximeter](https://www.amazon.com/dp/B0FLCWSFBK), strapped to a fingertip
 
 ### Wiring
 
@@ -18,15 +18,15 @@ Real-time heart rate monitoring using a Wemos D1 Mini and a wrist-worn MAX30102 
 | INT      | not connected |
 
 - Common purple MAX30102 boards pull SDA/SCL up to 1.8 V, which is marginal for the ESP8266. If the sensor isn't found, move the board's pull-up jumper to 3.3 V, or add 4.7 kΩ pull-ups from SDA/SCL to 3V3.
-- I2C runs at 100 kHz (`I2C_CLOCK` in `include/settings.h`), so a cable of up to about 1 m to the wrist is fine. Use 4-core cable.
+- I2C runs at 100 kHz (`I2C_CLOCK` in `include/settings.h`), so a cable of up to about 1 m to the hand is fine. Use 4-core cable.
 
-### Wrist placement
+### Placement
 
-- Wear it on the back of the wrist, 1–2 finger-widths above the wrist bone (where a watch sits), snug but not tight.
-- Block ambient light (velcro strap or dark foam over the sensor).
-- Insulate the exposed pins and components (kapton tape, heat-shrink or hot glue), leaving the optical window clear.
+- Strap the sensor to the pad of a fingertip with velcro: light, constant pressure (a fingernail should slide under the strap). Too tight squeezes the blood out and flattens the pulse (IR rises toward ~180k with little ripple); a good fit gave IR ~120–140k.
+- The wrist does not work with this red/IR sensor (pulse was ~3% of the signal).
+- Block ambient light, and insulate exposed pins (kapton tape, heat-shrink or hot glue), leaving the optical window clear.
 - Tune `LED_POWER` and `CONTACT_THRESHOLD` from the serial log. Set `DEBUG_PLOT 1` to see the waveform in the serial plotter.
-- Wrist PPG with red/IR LEDs gives good heart rate at rest. HRV is usable when the arm is still. SpO2 is unreliable at the wrist and is off by default (`ENABLE_SPO2`).
+- SpO2 is unreliable with this setup and is off by default (`ENABLE_SPO2`).
 
 ## Existing Infrastructure
 
