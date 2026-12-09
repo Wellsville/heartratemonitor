@@ -1,0 +1,2249 @@
+{
+  "title": "Heart Rate Monitor",
+  "uid": "heartratemonitor",
+  "tags": [
+    "heartrate"
+  ],
+  "timezone": "browser",
+  "refresh": "5s",
+  "time": {
+    "from": "now-3h",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m",
+      "5m"
+    ]
+  },
+  "schemaVersion": 39,
+  "editable": true,
+  "graphTooltip": 1,
+  "templating": {
+    "list": [
+      {
+        "name": "ds",
+        "label": "InfluxDB",
+        "type": "datasource",
+        "query": "influxdb",
+        "current": {},
+        "hide": 0,
+        "refresh": 1
+      },
+      {
+        "name": "name1",
+        "type": "query",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "${ds}"
+        },
+        "hide": 2,
+        "refresh": 2,
+        "query": "SELECT last(\"state\") FROM /.*/ WHERE \"entity_id\" = 'heart_rate_monitor_1_viewer'",
+        "current": {},
+        "includeAll": false,
+        "multi": false
+      },
+      {
+        "name": "name2",
+        "type": "query",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "${ds}"
+        },
+        "hide": 2,
+        "refresh": 2,
+        "query": "SELECT last(\"state\") FROM /.*/ WHERE \"entity_id\" = 'heart_rate_monitor_2_viewer'",
+        "current": {},
+        "includeAll": false,
+        "multi": false
+      },
+      {
+        "name": "name3",
+        "type": "query",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "${ds}"
+        },
+        "hide": 2,
+        "refresh": 2,
+        "query": "SELECT last(\"state\") FROM /.*/ WHERE \"entity_id\" = 'heart_rate_monitor_3_viewer'",
+        "current": {},
+        "includeAll": false,
+        "multi": false
+      },
+      {
+        "name": "name4",
+        "type": "query",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "${ds}"
+        },
+        "hide": 2,
+        "refresh": 2,
+        "query": "SELECT last(\"state\") FROM /.*/ WHERE \"entity_id\" = 'heart_rate_monitor_4_viewer'",
+        "current": {},
+        "includeAll": false,
+        "multi": false
+      },
+      {
+        "name": "name5",
+        "type": "query",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "${ds}"
+        },
+        "hide": 2,
+        "refresh": 2,
+        "query": "SELECT last(\"state\") FROM /.*/ WHERE \"entity_id\" = 'heart_rate_monitor_5_viewer'",
+        "current": {},
+        "includeAll": false,
+        "multi": false
+      },
+      {
+        "name": "name6",
+        "type": "query",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "${ds}"
+        },
+        "hide": 2,
+        "refresh": 2,
+        "query": "SELECT last(\"state\") FROM /.*/ WHERE \"entity_id\" = 'heart_rate_monitor_6_viewer'",
+        "current": {},
+        "includeAll": false,
+        "multi": false
+      },
+      {
+        "name": "name7",
+        "type": "query",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "${ds}"
+        },
+        "hide": 2,
+        "refresh": 2,
+        "query": "SELECT last(\"state\") FROM /.*/ WHERE \"entity_id\" = 'heart_rate_monitor_7_viewer'",
+        "current": {},
+        "includeAll": false,
+        "multi": false
+      },
+      {
+        "name": "name8",
+        "type": "query",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "${ds}"
+        },
+        "hide": 2,
+        "refresh": 2,
+        "query": "SELECT last(\"state\") FROM /.*/ WHERE \"entity_id\" = 'heart_rate_monitor_8_viewer'",
+        "current": {},
+        "includeAll": false,
+        "multi": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Heart rate now",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "${ds}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${ds}"
+          },
+          "query": "SELECT last(\"value\") FROM /.*/ WHERE \"entity_id\" =~ /^heart_rate_monitor_[0-9]+_heart_rate$/ AND time > now() - 1m GROUP BY \"entity_id\"",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "$tag_entity_id"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "\u2013",
+          "unit": "bpm",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 100
+              },
+              {
+                "color": "red",
+                "value": 130
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 1"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name1}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 1 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name1} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 2"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name2}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 2 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name2} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 3"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name3}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 3 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name3} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 4"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name4}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 4 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name4} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 5"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name5}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 5 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name5} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 6"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name6}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 6 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name6} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 7"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name7}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 7 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name7} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 8"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name8}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 8 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name8} baseline"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "heart_rate_monitor_([0-9]+)_hrv_baseline",
+            "renamePattern": "Viewer $1 baseline"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "heart_rate_monitor_([0-9]+)_.*",
+            "renamePattern": "Viewer $1"
+          }
+        }
+      ],
+      "description": "Last minute. Empty when the sensor is off or the signal is poor."
+    },
+    {
+      "id": 2,
+      "type": "gauge",
+      "title": "Stress now",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "${ds}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${ds}"
+          },
+          "query": "SELECT last(\"value\") FROM /.*/ WHERE \"entity_id\" =~ /^heart_rate_monitor_[0-9]+_stress$/ AND time > now() - 1m GROUP BY \"entity_id\"",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "$tag_entity_id"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "\u2013",
+          "unit": "none",
+          "min": 0,
+          "max": 100,
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 30
+              },
+              {
+                "color": "orange",
+                "value": 50
+              },
+              {
+                "color": "red",
+                "value": 70
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 1"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name1}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 1 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name1} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 2"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name2}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 2 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name2} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 3"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name3}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 3 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name3} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 4"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name4}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 4 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name4} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 5"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name5}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 5 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name5} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 6"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name6}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 6 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name6} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 7"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name7}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 7 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name7} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 8"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name8}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 8 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name8} baseline"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showThresholdMarkers": true,
+        "showThresholdLabels": false
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "heart_rate_monitor_([0-9]+)_hrv_baseline",
+            "renamePattern": "Viewer $1 baseline"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "heart_rate_monitor_([0-9]+)_.*",
+            "renamePattern": "Viewer $1"
+          }
+        }
+      ],
+      "description": "0-100: drop in HRV below each viewer's own baseline. Empty while calibrating."
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "HRV now (RMSSD)",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "${ds}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${ds}"
+          },
+          "query": "SELECT last(\"value\") FROM /.*/ WHERE \"entity_id\" =~ /^heart_rate_monitor_[0-9]+_hrv_rmssd$/ AND time > now() - 1m GROUP BY \"entity_id\"",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "$tag_entity_id"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "\u2013",
+          "unit": "ms",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 1"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name1}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 1 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name1} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 2"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name2}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 2 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name2} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 3"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name3}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 3 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name3} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 4"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name4}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 4 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name4} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 5"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name5}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 5 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name5} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 6"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name6}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 6 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name6} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 7"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name7}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 7 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name7} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 8"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name8}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 8 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name8} baseline"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "area",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "heart_rate_monitor_([0-9]+)_hrv_baseline",
+            "renamePattern": "Viewer $1 baseline"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "heart_rate_monitor_([0-9]+)_.*",
+            "renamePattern": "Viewer $1"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Heart rate",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "${ds}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${ds}"
+          },
+          "query": "SELECT mean(\"value\") FROM /.*/ WHERE \"entity_id\" =~ /^heart_rate_monitor_[0-9]+_heart_rate$/ AND $timeFilter GROUP BY time($__interval), \"entity_id\" fill(null)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "$tag_entity_id"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "\u2013",
+          "unit": "bpm",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": 3000,
+            "showPoints": "never",
+            "lineInterpolation": "smooth"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 1"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name1}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 1 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name1} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 2"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name2}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 2 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name2} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 3"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name3}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 3 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name3} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 4"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name4}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 4 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name4} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 5"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name5}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 5 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name5} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 6"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name6}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 6 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name6} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 7"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name7}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 7 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name7} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 8"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name8}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 8 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name8} baseline"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "heart_rate_monitor_([0-9]+)_hrv_baseline",
+            "renamePattern": "Viewer $1 baseline"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "heart_rate_monitor_([0-9]+)_.*",
+            "renamePattern": "Viewer $1"
+          }
+        }
+      ],
+      "interval": "2s"
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Stress",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "${ds}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${ds}"
+          },
+          "query": "SELECT mean(\"value\") FROM /.*/ WHERE \"entity_id\" =~ /^heart_rate_monitor_[0-9]+_stress$/ AND $timeFilter GROUP BY time($__interval), \"entity_id\" fill(null)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "$tag_entity_id"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "\u2013",
+          "unit": "none",
+          "min": 0,
+          "max": 100,
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 30
+              },
+              {
+                "color": "orange",
+                "value": 50
+              },
+              {
+                "color": "red",
+                "value": 70
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": 25000,
+            "showPoints": "never",
+            "lineInterpolation": "smooth",
+            "thresholdsStyle": {
+              "mode": "area"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byType",
+              "options": "number"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "palette-classic"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 1"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name1}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 1 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name1} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 2"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name2}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 2 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name2} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 3"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name3}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 3 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name3} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 4"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name4}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 4 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name4} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 5"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name5}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 5 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name5} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 6"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name6}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 6 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name6} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 7"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name7}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 7 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name7} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 8"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name8}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 8 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name8} baseline"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "heart_rate_monitor_([0-9]+)_hrv_baseline",
+            "renamePattern": "Viewer $1 baseline"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "heart_rate_monitor_([0-9]+)_.*",
+            "renamePattern": "Viewer $1"
+          }
+        }
+      ],
+      "interval": "10s"
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "HRV (RMSSD) and baseline",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "${ds}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 16,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${ds}"
+          },
+          "query": "SELECT mean(\"value\") FROM /.*/ WHERE \"entity_id\" =~ /^heart_rate_monitor_[0-9]+_hrv_rmssd$/ AND $timeFilter GROUP BY time($__interval), \"entity_id\" fill(null)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "$tag_entity_id"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${ds}"
+          },
+          "query": "SELECT \"value\" FROM /.*/ WHERE \"entity_id\" =~ /^heart_rate_monitor_[0-9]+_hrv_baseline$/ AND $timeFilter GROUP BY \"entity_id\"",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "$tag_entity_id"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "\u2013",
+          "unit": "ms",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": 25000,
+            "showPoints": "never",
+            "lineInterpolation": "smooth"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*baseline.*"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
+              },
+              {
+                "id": "custom.spanNulls",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 1"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name1}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 1 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name1} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 2"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name2}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 2 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name2} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 3"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name3}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 3 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name3} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 4"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name4}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 4 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name4} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 5"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name5}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 5 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name5} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 6"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name6}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 6 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name6} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 7"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name7}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 7 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name7} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 8"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name8}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 8 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name8} baseline"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "heart_rate_monitor_([0-9]+)_hrv_baseline",
+            "renamePattern": "Viewer $1 baseline"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "heart_rate_monitor_([0-9]+)_.*",
+            "renamePattern": "Viewer $1"
+          }
+        }
+      ],
+      "description": "Dashed = the baseline learned during calibration. Stress rises as RMSSD falls below it.",
+      "interval": "10s"
+    },
+    {
+      "id": 7,
+      "type": "state-timeline",
+      "title": "Sensor on",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "${ds}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 23,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${ds}"
+          },
+          "query": "SELECT last(\"value\") FROM /.*/ WHERE \"entity_id\" =~ /^heart_rate_monitor_[0-9]+_sensor_contact$/ AND $timeFilter GROUP BY time($__interval), \"entity_id\" fill(previous)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "$tag_entity_id"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "\u2013",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#3a3f47",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.5
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "fillOpacity": 80,
+            "lineWidth": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byType",
+              "options": "number"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "range",
+                    "options": {
+                      "from": 0.5,
+                      "to": 1,
+                      "result": {
+                        "text": "On"
+                      }
+                    }
+                  },
+                  {
+                    "type": "range",
+                    "options": {
+                      "from": 0,
+                      "to": 0.4999,
+                      "result": {
+                        "text": "Off"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 1"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name1}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 1 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name1} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 2"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name2}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 2 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name2} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 3"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name3}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 3 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name3} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 4"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name4}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 4 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name4} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 5"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name5}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 5 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name5} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 6"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name6}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 6 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name6} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 7"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name7}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 7 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name7} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 8"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name8}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 8 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name8} baseline"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showValue": "never",
+        "mergeValues": true,
+        "rowHeight": 0.8,
+        "legend": {
+          "showLegend": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "heart_rate_monitor_([0-9]+)_hrv_baseline",
+            "renamePattern": "Viewer $1 baseline"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "heart_rate_monitor_([0-9]+)_.*",
+            "renamePattern": "Viewer $1"
+          }
+        }
+      ],
+      "interval": "1m"
+    }
+  ],
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "name": "Annotations & Alerts",
+        "type": "dashboard",
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        }
+      },
+      {
+        "name": "Scores",
+        "enable": true,
+        "iconColor": "#FF9830",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "${ds}"
+        },
+        "query": "SELECT \"state\" FROM /.*/ WHERE \"entity_id\" = 'game_events' AND \"state\" =~ /^(\ud83c\udfc8|\ud83c\udfd2|\ud83c\udfc6)/ AND $timeFilter",
+        "textColumn": "state",
+        "target": {
+          "refId": "Anno",
+          "query": "SELECT \"state\" FROM /.*/ WHERE \"entity_id\" = 'game_events' AND \"state\" =~ /^(\ud83c\udfc8|\ud83c\udfd2|\ud83c\udfc6)/ AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "table"
+        }
+      },
+      {
+        "name": "Moments",
+        "enable": true,
+        "iconColor": "#5794F2",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "${ds}"
+        },
+        "query": "SELECT \"state\" FROM /.*/ WHERE \"entity_id\" = 'game_events' AND \"state\" !~ /^(\ud83c\udfc8|\ud83c\udfd2|\ud83c\udfc6)/ AND $timeFilter",
+        "textColumn": "state",
+        "target": {
+          "refId": "Anno",
+          "query": "SELECT \"state\" FROM /.*/ WHERE \"entity_id\" = 'game_events' AND \"state\" !~ /^(\ud83c\udfc8|\ud83c\udfd2|\ud83c\udfc6)/ AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "table"
+        }
+      }
+    ]
+  }
+}

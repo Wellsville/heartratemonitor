@@ -1,0 +1,58 @@
+#ifndef SETTINGS_H
+#define SETTINGS_H
+
+// ---- Sensor ----------------------------------------------------------------
+// LED drive current: 0x1F = 6.4 mA, 0x3F = 12.5 mA, 0x7F = 25 mA, 0xFF = 50 mA.
+// The wrist needs more light than a fingertip. Raise it if the "IR" value in
+// the serial log is low or the pulse is weak; lower it if IR is near 262143
+// (saturated).
+#define LED_POWER 0x7F
+
+// ADC full scale in nA: 2048, 4096, 8192 or 16384. Larger = less likely to
+// saturate at high LED current.
+#define ADC_RANGE 16384
+
+// Raw IR level above which the sensor counts as "on skin". Check the serial
+// log with the sensor off and on the wrist and pick a value in between.
+#define CONTACT_THRESHOLD 20000
+
+// I2C clock. 100 kHz is plenty for 100 samples/s and tolerates a longer
+// cable to the wrist; use 400000 only with short wires.
+#define I2C_CLOCK 100000
+
+// SpO2 from a wrist PPG with red/IR LEDs is unreliable, so it is off by
+// default. Set to 1 to publish it anyway (fingertip placement works better).
+#define ENABLE_SPO2 0
+
+// ---- Stress baseline -------------------------------------------------------
+// Each viewer's resting HRV is learned from the first readings after the
+// sensor goes on: BASELINE_SAMPLES readings, one per HRV_PUBLISH_INTERVAL
+// (30 x 10 s = 5 minutes). Sit quietly during this time, before kick-off.
+#define BASELINE_SAMPLES 30
+// Beats in the RMSSD window before calibration samples are taken (~45 s).
+#define BASELINE_MIN_BEATS 60
+// Calibration readings are only taken when at least this fraction of the
+// RMSSD window is clean consecutive beats; otherwise calibration pauses.
+#define BASELINE_MIN_QUALITY 0.8f
+// RMSSD drop (fraction of baseline) that counts as 100% stress.
+#define STRESS_FULL_DROP 0.65f
+// Off the skin this long = probably a different viewer: relearn baseline.
+#define BASELINE_RESET_AFTER 300000       // ms
+
+// ---- Publishing --------------------------------------------------------------
+#define HEARTRATE_PUBLISH_INTERVAL 1000   // ms
+// Heart rate is published only after the quality gate has passed this many
+// checks in a row (one per HEARTRATE_PUBLISH_INTERVAL). Blocks brief bad reads.
+#define HR_STABLE_CHECKS 3
+#define HRV_PUBLISH_INTERVAL 10000        // ms (stress + RMSSD)
+#define SPO2_PUBLISH_INTERVAL 10000       // ms
+#define RSSI_PUBLISH_INTERVAL 60000       // ms
+#define MQTT_RETRY_INTERVAL 5000          // ms
+#define HA_DISCOVERY_PREFIX "homeassistant"
+
+// ---- Debug -------------------------------------------------------------------
+// 1 = stream "ir,filtered" at 100 Hz for the Arduino/PlatformIO serial plotter
+// (useful for finding a good spot on the wrist). 0 = one status line per second.
+#define DEBUG_PLOT 0
+
+#endif

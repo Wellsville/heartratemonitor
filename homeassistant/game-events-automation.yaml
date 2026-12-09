@@ -1,0 +1,86 @@
+# Home Assistant automation: live scores -> Grafana markers.
+#
+# Sends the start, every score and the final of each game followed by a Team
+# Tracker sensor to the MQTT topic heartrate/events. The heart rate monitors'
+# "Game events" sensor records it, and the Grafana dashboard draws it as a
+# marker.
+#
+# Setup: Settings -> Automations & scenes -> "Heart rate monitor: game events"
+# (or Create automation -> Create new) -> (top-right menu) Edit in YAML ->
+# replace everything with this -> Save.
+#
+# Teams: Buffalo Bills (sensor.nfl_buffalo_bills) and Buffalo Sabres
+# (sensor.nhl_buffalo_sabres). To add a team, add its Team Tracker sensor to
+# every trigger's entity_id list.
+#
+# Payloads start with a sport emoji (🏈 football, 🏒 hockey, 🏆 other); the
+# dashboard uses that to tell score markers from "Mark moment" taps.
+alias: "Heart rate monitor: game events"
+description: >-
+  Sends game start, scores and the final from Team Tracker (Bills, Sabres) to
+  heartrate/events, shown as markers on the Grafana heart rate dashboard.
+mode: queued
+triggers:
+  - trigger: state
+    entity_id: &teams
+      - sensor.nfl_buffalo_bills
+      - sensor.nhl_buffalo_sabres
+    attribute: team_score
+    id: team
+  - trigger: state
+    entity_id: *teams
+    attribute: opponent_score
+    id: opponent
+  - trigger: state
+    entity_id: *teams
+    from: PRE
+    to: IN
+    id: start
+  - trigger: state
+    entity_id: *teams
+    from: IN
+    to: POST
+    id: final
+conditions:
+  # Score triggers: only real increases during the game. Skips the jump from
+  # "no score" to 0 at the start, corrections downward, and the burst of
+  # attribute changes when HA restarts mid-game.
+  - condition: template
+    value_template: >-
+      {%- if trigger.id in ['team', 'opponent'] -%}
+        {%- set key = trigger.id ~ '_score' -%}
+        {{ trigger.from_state is not none
+           and trigger.from_state.state == 'IN'
+           and trigger.to_state.state == 'IN'
+           and (trigger.to_state.attributes.get(key) | int(0))
+               > (trigger.from_state.attributes.get(key) | int(0)) }}
+      {%- else -%}
+        true
+      {%- endif -%}
+actions:
+  - action: mqtt.publish
+    data:
+      topic: heartrate/events
+      payload: >-
+        {%- set a = trigger.to_state.attributes -%}
+        {%- set sport = a.get('sport', '') -%}
+        {%- set icon = {'football': '🏈', 'hockey': '🏒'}.get(sport, '🏆') -%}
+        {%- set score = a.team_abbr ~ ' ' ~ a.team_score ~ '–' ~ a.opponent_score ~ ' ' ~ a.opponent_abbr -%}
+        {%- if trigger.id == 'start' -%}
+          {{ icon }} {{ {'football': 'Kickoff', 'hockey': 'Puck drop'}.get(sport, 'Start') }} {{ a.team_abbr }} vs {{ a.opponent_abbr }}
+        {%- elif trigger.id == 'final' -%}
+          {{ icon }} Final {{ score }}
+        {%- else -%}
+          {%- set key = trigger.id ~ '_score' -%}
+          {%- set d = (a.get(key) | int(0)) - (trigger.from_state.attributes.get(key) | int(0)) -%}
+          {%- if sport == 'football' -%}
+            {%- set what = {1: 'XP', 2: '2 pts', 3: 'FG', 6: 'TD', 7: 'TD', 8: 'TD'}.get(d, '+' ~ d) -%}
+          {%- elif sport == 'hockey' -%}
+            {%- set what = 'Goal' if d == 1 else d ~ ' goals' -%}
+          {%- else -%}
+            {%- set what = 'Score' -%}
+          {%- endif -%}
+          {%- set who = a.team_abbr if trigger.id == 'team' else a.opponent_abbr -%}
+          {{ icon }} {{ what }} {{ who }} · {{ score }}
+          {%- if a.last_play %} · {{ a.last_play[:150] }}{% endif -%}
+        {%- endif -%}

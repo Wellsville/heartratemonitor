@@ -1,0 +1,41 @@
+// Host-side test of the beat detector on a synthetic wrist PPG signal.
+// Build and run:  g++ -O2 -std=c++17 -Isrc test/test_pulse.cpp src/pulse.cpp -o /tmp/test_pulse && /tmp/test_pulse [noise] [drift]
+
+#include "pulse.h"
+#include <cmath>
+#include <cstdio>
+#include <random>
+#include <vector>
+// Synthetic PPG: each beat is a dip in reflected IR (systolic upstroke + decay
+// + dicrotic bump), on a DC level with respiration drift and noise.
+int main(int argc, char** argv) {
+  double noiseAmp = argc > 1 ? atof(argv[1]) : 20; double drift = argc > 2 ? atof(argv[2]) : 400;
+  std::mt19937 rng(1); std::normal_distribution<double> nd(0, 1);
+  // true RR sequence: 75 bpm with sinusoidal RSA +/- 40 ms and random jitter
+  std::vector<double> beats; double t = 0.5;
+  for (int i = 0; i < 400; i++) { beats.push_back(t);
+    t += 0.8 + 0.04 * sin(i * 0.9) + 0.01 * nd(rng); }
+  double trueSumSq = 0; int trueN = 0;
+  for (size_t i = 2; i < beats.size(); i++) {
+    double a = beats[i]-beats[i-1], b = beats[i-1]-beats[i-2];
+    trueSumSq += (a-b)*(a-b)*1e6; trueN++; }
+  PulseProcessor p; std::vector<double> detected;
+  int N = (int)(beats.back() * 100);
+  size_t bi = 0;
+  for (int n = 0; n < N; n++) {
+    double ts = n / 100.0, pulse = 0;
+    for (size_t k = (bi > 2 ? bi - 2 : 0); k < beats.size() && beats[k] < ts + 1; k++) {
+      double d = ts - beats[k];
+      if (d < 0) continue;
+      pulse += (1 - exp(-d / 0.05)) * exp(-d / 0.25) + 0.15 * exp(-pow((d - 0.35) / 0.05, 2));
+    }
+    while (bi < beats.size() && beats[bi] < ts - 2) bi++;
+    double ir = 120000 + drift * sin(ts * 2 * M_PI * 0.25) - 400 * pulse + noiseAmp * nd(rng);
+    if (n == 30000) { for (int g = 0; g < 50; g++) p.addSample(0, 400000); } // motion spike
+    if (n == 20000) p.markGap();
+    if (p.addSample((uint32_t)(ir * 0.8), (uint32_t)ir)) detected.push_back(p.lastRr());
+  }
+  printf("drift=%.0f noise=%.0f true beats=%zu accepted RR=%zu\n", drift, noiseAmp, beats.size(), detected.size());
+  printf("HR=%.1f (true ~75)  RMSSD=%.1f ms (true %.1f)  hasHrv=%d  quality=%.0f%%\n",
+         p.heartRate(), p.rmssd(), sqrt(trueSumSq / trueN), p.hasHrv(), 100 * p.hrvQuality());
+}
