@@ -63,7 +63,7 @@ Later updates can go over Wi-Fi:
 
 ```bash
 HRM_OTA_PASSWORD=<OTA password from config.h> \
-  pio run -e d1_mini_ota -t upload --upload-port heartratemonitor-1.local
+  pio run -e d1_mini_ota -t upload --upload-port hrmonitor1.local
 ```
 
 Sensor and publishing settings (LED power, contact threshold, calibration length, stress scale) are in `include/settings.h`.
@@ -103,12 +103,13 @@ ESPN data usually arrives 10–60 seconds after the play on TV, so score markers
 
 ## Using it
 
-Open `http://heartratemonitor-1.local/` (each device's `DEVICE_ID`) on a phone or computer on the same network. There is no login, so keep it on your home network. From there you can:
+Open `http://hrmonitor1.local/` (`hrmonitor<N>`, from the number in `DEVICE_ID`) on a phone or computer on the same network. There is no login, so keep it on your home network. From there you can:
 
 - see live heart rate, stress, HRV and a 2-minute heart-rate graph;
 - enter the **viewer's name**;
 - **Start calibration**. Sit still and relaxed for about 5 minutes, ideally before the game. The page shows progress, and pauses calibration if the signal is too noisy.
 - **Mark moment**, with optional text such as "missed FG". This adds a blue marker to the Grafana charts.
+- **Blink light**: the blue LED on the D1 Mini flashes the device number (3 flashes, pause, repeat for device 3) for 20 seconds, so you can tell which box is which. Home Assistant has the same "Identify" button on each device, and every device flashes its number once when it powers up.
 
 The device recalibrates on its own if the sensor is off for more than 5 minutes, since that's probably a new viewer.
 

@@ -33,7 +33,7 @@ button:disabled{opacity:.5;cursor:default}
 .msg{font-size:14px}
 </style></head><body><main>
 <h1 id="title">Heart Rate Monitor</h1>
-<div class="sub" id="dev"></div>
+<div class="sub"><span id="dev"></span> <button id="ident" style="padding:4px 10px;font-size:13px;margin-left:8px">Blink light</button></div>
 
 <div class="card grid">
  <div class="metric"><div class="l">Heart rate</div><div class="v"><span id="bpm">–</span> <span class="u">bpm</span></div></div>
@@ -91,7 +91,7 @@ async function poll(){
  try{
   const r=await fetch('/api/status',{cache:'no-store'});const s=await r.json();
   $('conn').textContent='';
-  $('dev').textContent=s.device;
+  $('dev').textContent=s.host;
   if(savedName===null||document.activeElement!==$('name')){$('name').value=s.name}
   savedName=s.name;
   $('title').textContent=s.name||'Heart Rate Monitor';
@@ -139,6 +139,7 @@ async function mark(){
  b.disabled=false;
 }
 $('mark').onclick=mark;
+$('ident').onclick=()=>post('/api/identify');
 $('mtext').onkeydown=e=>{if(e.key==='Enter')mark()};
 $('save').onclick=saveName;
 $('name').onkeydown=e=>{if(e.key==='Enter')saveName()};

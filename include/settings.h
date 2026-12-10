@@ -47,6 +47,9 @@
 #define SPO2_PUBLISH_INTERVAL 10000       // ms
 #define RSSI_PUBLISH_INTERVAL 60000       // ms
 #define MQTT_RETRY_INTERVAL 5000          // ms
+// How long "Identify" (web page / HA button) flashes the device number on
+// the D1 Mini's blue LED.
+#define IDENTIFY_DURATION 20000           // ms
 #define HA_DISCOVERY_PREFIX "homeassistant"
 
 // ---- Debug -------------------------------------------------------------------

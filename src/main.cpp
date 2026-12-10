@@ -3,7 +3,7 @@
 // Reads the sensor FIFO at a steady 100 Hz, detects beats (pulse.cpp), and
 // publishes heart rate, HRV (RMSSD), a stress score, sensor contact and
 // optionally SpO2 over MQTT with Home Assistant discovery. A web page on the
-// device (http://<DEVICE_ID>.local/) shows live data, sets the viewer's name
+// device (http://hrmonitor<N>.local/) shows live data, sets the viewer's name
 // and starts calibration.
 //
 // Nothing in loop() blocks for long: the sensor's 32-sample FIFO (320 ms) is
@@ -74,6 +74,61 @@ unsigned long lastHrPublish = 0;
 unsigned long lastHrvPublish = 0;
 unsigned long lastSpo2Publish = 0;
 unsigned long lastRssiPublish = 0;
+
+// ---------------------------------------------------------------------------
+// Device number, hostname, identify blink
+// ---------------------------------------------------------------------------
+
+// N from DEVICE_ID "heartratemonitor-N" (0 if there is no number).
+int deviceNumber() {
+  const char *dash = strrchr(DEVICE_ID, '-');
+  return dash ? atoi(dash + 1) : 0;
+}
+
+// Network name (mDNS, DHCP, OTA): HOSTNAME from config.h if set, otherwise
+// "hrmonitor<N>". DEVICE_ID stays the MQTT/HA id, so topics, entities and
+// Grafana are unaffected.
+const char *hostName() {
+#ifdef HOSTNAME
+  return HOSTNAME;
+#else
+  static char name[24];
+  if (!name[0]) snprintf(name, sizeof(name), "hrmonitor%d", deviceNumber());
+  return name;
+#endif
+}
+
+// "Identify": the D1 Mini's blue LED (GPIO2, active low) flashes the device
+// number (3 flashes, pause, 3 flashes, ...) so you can tell the boxes apart.
+// Without a number it blinks fast. Runs from loop() without blocking.
+constexpr unsigned long BLINK_ON = 200, BLINK_OFF = 300, BLINK_PAUSE = 1500;
+unsigned long identifyUntil = 0;
+unsigned long identifyStart = 0;
+
+void startIdentify(unsigned long ms) {
+  identifyStart = millis();
+  identifyUntil = identifyStart + ms;
+  Serial.printf("Identify: blinking %d for %lu s\n", deviceNumber(), ms / 1000);
+}
+
+void serviceIdentify() {
+  const unsigned long now = millis();
+  bool on = false;
+  if (identifyUntil && (long)(identifyUntil - now) > 0) {
+    const unsigned long t = now - identifyStart;
+    const int n = deviceNumber();
+    if (n <= 0) {
+      on = (t / 100) % 2 == 0;
+    } else {
+      const unsigned long cycle = n * (BLINK_ON + BLINK_OFF) + BLINK_PAUSE;
+      const unsigned long c = t % cycle;
+      on = c < n * (BLINK_ON + BLINK_OFF) && c % (BLINK_ON + BLINK_OFF) < BLINK_ON;
+    }
+  } else {
+    identifyUntil = 0;
+  }
+  digitalWrite(LED_BUILTIN, on ? LOW : HIGH);
+}
 
 // ---------------------------------------------------------------------------
 // Sensor
@@ -228,7 +283,7 @@ void serviceSensor() {
 // ---------------------------------------------------------------------------
 
 void setupOta() {
-  ArduinoOTA.setHostname(DEVICE_ID);
+  ArduinoOTA.setHostname(hostName());
   ArduinoOTA.setPassword(OTA_PASSWORD);
   ArduinoOTA.onStart([]() {
     Serial.println("OTA update starting");
@@ -238,10 +293,10 @@ void setupOta() {
     Serial.printf("OTA error %u\n", e);
     if (sensorOk) sensor.wakeUp();
   });
-  ArduinoOTA.begin();  // also starts mDNS as <DEVICE_ID>.local
+  ArduinoOTA.begin();  // also starts mDNS as <hostname>.local
   MDNS.addService("http", "tcp", 80);
   otaStarted = true;
-  Serial.printf("OTA ready: %s.local\n", DEVICE_ID);
+  Serial.printf("OTA ready: %s.local\n", hostName());
 }
 
 // One Home Assistant discovery message.
@@ -283,6 +338,9 @@ void publishAllDiscovery() {
   publishDiscovery("button", "baseline_reset", "Reset Baseline", MQTT_TOPIC_BASELINE_RESET,
                    "\"cmd_t\":\"" MQTT_TOPIC_BASELINE_RESET "\",\"pl_prs\":\"RESET\","
                    "\"ic\":\"mdi:restart\"");
+  publishDiscovery("button", "identify", "Identify (blink LED)", MQTT_TOPIC_IDENTIFY,
+                   "\"cmd_t\":\"" MQTT_TOPIC_IDENTIFY "\",\"pl_prs\":\"PRESS\","
+                   "\"dev_cla\":\"identify\",\"ent_cat\":\"config\"");
   publishDiscovery("sensor", "viewer", "Viewer", MQTT_TOPIC_VIEWER,
                    "\"ic\":\"mdi:account\"");
   publishDiscovery("binary_sensor", "contact", "Sensor Contact", MQTT_TOPIC_CONTACT,
@@ -365,6 +423,8 @@ void onMqttMessage(char *topic, byte *payload, unsigned int len) {
   if (strcmp(topic, MQTT_TOPIC_BASELINE_RESET) == 0 && len == 5 &&
       memcmp(payload, "RESET", 5) == 0) {
     resetBaseline("requested from Home Assistant");
+  } else if (strcmp(topic, MQTT_TOPIC_IDENTIFY) == 0) {
+    startIdentify(IDENTIFY_DURATION);
   }
 }
 
@@ -433,7 +493,9 @@ void handleStatus() {
 
   String j;
   j.reserve(400);
-  j += F("{\"device\":\"" DEVICE_ID "\",\"name\":");
+  j += F("{\"device\":\"" DEVICE_ID "\",\"host\":");
+  jsonString(j, hostName());
+  j += F(",\"name\":");
   jsonString(j, viewerName);
   j += F(",\"contact\":");
   j += contact ? F("true") : F("false");
@@ -476,6 +538,10 @@ void handleStatus() {
 void setupWeb() {
   web.on("/", HTTP_GET, []() { web.send_P(200, "text/html", WEB_PAGE); });
   web.on("/api/status", HTTP_GET, handleStatus);
+  web.on("/api/identify", HTTP_POST, []() {
+    startIdentify(IDENTIFY_DURATION);
+    web.send(204);
+  });
   web.on("/api/calibrate", HTTP_POST, []() {
     resetBaseline("requested from web page");
     web.send(204);
@@ -536,6 +602,7 @@ void serviceNetwork() {
     mqtt.publish(MQTT_TOPIC_CONTACT, contact ? "ON" : "OFF", true);
     contactPublished = true;
     mqtt.subscribe(MQTT_TOPIC_BASELINE_RESET);
+    mqtt.subscribe(MQTT_TOPIC_IDENTIFY);
     publishBaselineState();
     publishViewer();
   } else {
@@ -649,10 +716,16 @@ void setup() {
   Serial.begin(115200);
   Serial.println();
   Serial.println("Heart Rate Monitor " DEVICE_NAME);
+  Serial.printf("Hostname: %s\n", hostName());
+
+  pinMode(LED_BUILTIN, OUTPUT);
+  digitalWrite(LED_BUILTIN, HIGH);  // off
+  // Flash the device number once at power-up.
+  startIdentify(deviceNumber() * (BLINK_ON + BLINK_OFF) + 100);
 
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
-  WiFi.hostname(DEVICE_ID);
+  WiFi.hostname(hostName());
   WiFi.setSleepMode(WIFI_NONE_SLEEP);  // avoid latency spikes; USB powered
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);  // connects in the background
@@ -683,4 +756,5 @@ void loop() {
   serviceNetwork();
   serviceSensor();  // drain again in case the network step took a while
   publishReadings();
+  serviceIdentify();
 }

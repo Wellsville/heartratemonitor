@@ -55,6 +55,7 @@ Topics are under `heartrate/<DEVICE_ID>/`:
 | `viewer`  | viewer name set on the web page ("Viewer N" if unset), retained | on change / connect |
 | `heartrate/events` (shared, not per device) | game event text: `🏈/🏒/🏆 …` from the HA score automation, `<viewer>: <text>` from "Mark moment"; not retained | on event |
 | `baseline/reset` | send `RESET` to recalibrate (HA button) | command |
+| `identify` | any payload: flash the LED (HA "Identify" button) | command |
 | `spo2`    | % (only if `ENABLE_SPO2`)    | 10 s               |
 | `contact` | `ON`/`OFF`, retained         | on change + every 60 s |
 | `rssi`    | WiFi dBm                     | 60 s               |
@@ -74,7 +75,7 @@ pio run -e d1_mini
 pio run -e d1_mini -t upload && pio device monitor
 
 # Later updates over WiFi (OTA password is in include/config.h)
-HRM_OTA_PASSWORD=... pio run -e d1_mini_ota -t upload --upload-port heartratemonitor-1.local
+HRM_OTA_PASSWORD=... pio run -e d1_mini_ota -t upload --upload-port hrmonitor1.local
 
 # Host tests: beat detector (synthetic signal: [noise] [drift]) and stress baseline
 g++ -O2 -std=c++17 -Isrc test/test_pulse.cpp src/pulse.cpp -o /tmp/test_pulse && /tmp/test_pulse 20 1000
@@ -120,9 +121,14 @@ heartratemonitor/
 - Placement: a fingertip held by a velcro strap with constant pressure works (matched a watch at 74–77 bpm). The wrist does not work with this red/IR sensor: pulse was about 3% of the signal.
 - For HRV, R-R intervals are rejected if they are outside 300–1500 ms or more than 30% from the recent median. RMSSD only pairs consecutive accepted beats, and drops successive differences above 20%.
 
+### Hostname and identify
+
+- `DEVICE_ID` (`heartratemonitor-N`) is the MQTT/HA id and stays as is: topics, HA entity ids and Grafana depend on it. The network hostname (mDNS, DHCP, OTA) is `hrmonitorN`, derived from the number in `DEVICE_ID`; `#define HOSTNAME` in `config.h` overrides it.
+- Identify: the D1 Mini's blue LED (GPIO2/D4, active low) flashes the device number (N flashes, 1.5 s pause, repeat) for `IDENTIFY_DURATION` (20 s). Triggered by the web page's "Blink light" button (`POST /api/identify`), the HA "Identify" button, or once at power-up.
+
 ### Web interface
 
-- `http://<DEVICE_ID>.local/` (e.g. `http://heartratemonitor-1.local/`): live heart rate, stress, HRV, a 2-minute heart-rate graph, calibration progress, a "Start calibration" button and the viewer's name. No login; it is meant for the home LAN.
+- `http://hrmonitor<N>.local/` (e.g. `http://hrmonitor1.local/`): live heart rate, stress, HRV, a 2-minute heart-rate graph, calibration progress, a "Start calibration" button and the viewer's name. No login; it is meant for the home LAN.
 - The page polls `GET /api/status` (JSON) once a second. `POST /api/calibrate` resets the baseline (same as the HA button). `POST /api/name` (form field `name`) saves the name. `POST /api/mark` (optional form field `text`, max 120 chars) publishes "<viewer>: <text>" (default "Big moment") to `heartrate/events`.
 - The name is stored in flash (EEPROM emulation, 31 bytes max), so it survives restarts and reflashing. It is published retained on `viewer` and appears in HA as the "Viewer" sensor.
 - `web.handleClient()` runs in `serviceNetwork()` between sensor reads. Polling at 4 requests/s plus page loads caused no dropped samples.

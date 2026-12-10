@@ -14,6 +14,9 @@
 
 // Device Configuration - Change this for each device (1-8)
 #define DEVICE_ID "heartratemonitor-1"
+// Network hostname defaults to hrmonitor<N> (from DEVICE_ID), e.g.
+// http://hrmonitor1.local/. Uncomment to override.
+// #define HOSTNAME "hrmonitor1"
 #define DEVICE_NAME "Heart Rate Monitor 1"
 
 // OTA (over-the-air) update password. Upload with:
@@ -32,6 +35,7 @@
 #define MQTT_TOPIC_CALIBRATION "heartrate/" DEVICE_ID "/calibration"
 #define MQTT_TOPIC_BASELINE_RESET "heartrate/" DEVICE_ID "/baseline/reset"
 #define MQTT_TOPIC_VIEWER         "heartrate/" DEVICE_ID "/viewer"
+#define MQTT_TOPIC_IDENTIFY       "heartrate/" DEVICE_ID "/identify"
 // Shared by all devices: game events (score changes, "mark moment" taps).
 #define MQTT_TOPIC_EVENTS         "heartrate/events"
 
