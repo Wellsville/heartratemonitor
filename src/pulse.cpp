@@ -3,8 +3,9 @@
 #include <math.h>
 #include <string.h>
 
-#ifdef ARDUINO
-#include "spo2_algorithm.h"
+// SPO2_A / SPO2_B. Optional so the host test builds without include/.
+#if __has_include("settings.h")
+#include "settings.h"
 #endif
 
 namespace {
@@ -36,12 +37,20 @@ constexpr int QUALITY_MIN_ACCEPTED = 7;     // ...of which this many accepted
 constexpr float QUALITY_MAX_MAD = 0.10f;    // spread of last 8 R-R vs median
 constexpr int HRV_MIN_PAIRS = 20;
 constexpr double HRV_MAX_DIFF = 0.2;      // successive-difference artifact limit
+constexpr float SPO2_DC_ALPHA = 0.01f;    // DC level for AC/DC (~0.16 Hz)
+constexpr int SPO2_MIN_BEATS = 5;         // per-beat ratios needed
+#ifndef SPO2_A
+#define SPO2_A 110.0f                     // SpO2 = SPO2_A - SPO2_B * R
+#endif
+#ifndef SPO2_B
+#define SPO2_B 25.0f
+#endif
 }  // namespace
 
 void PulseProcessor::reset() {
   n_ = 0;
   rrHead_ = rrCount_ = 0;
-  decHead_ = decCount_ = 0;
+  ratioHead_ = ratioCount_ = 0;
   lastAcceptIdx_ = 0;
   consecutiveRejects_ = 0;
   accepted_ = 0;
@@ -59,29 +68,38 @@ void PulseProcessor::markGap() {
   haveLastBeat_ = false;
   lastAccepted_ = false;
   lastPeakIdx_ = n_;
-  accIr_ = accRed_ = 0;
-  accN_ = 0;
-  decCount_ = 0;  // SpO2 needs 4 s of contiguous data
+}
+
+float PulseProcessor::BandPass::process(float x) {
+  dc += (x - dc) * DC_ALPHA;
+  const float h = x - dc;
+  hp += (h - hp) * DC_ALPHA;
+  lp1 += (h - hp - lp1) * LP_ALPHA;
+  lp2 += (lp1 - lp2) * LP_ALPHA;
+  // Slope, like the beat detector: suppresses breathing drift, which would
+  // otherwise pull R toward 1.
+  const float old = hist[pos];
+  hist[pos] = lp2;
+  pos = (pos + 1) % SLOPE_SPAN;
+  return lp2 - old;
+}
+
+void PulseProcessor::startSpo2Interval() {
+  sqRed_ = sqIr_ = 0;
+  sqN_ = 0;
 }
 
 bool PulseProcessor::addSample(uint32_t red, uint32_t ir) {
   const uint32_t acceptedBefore = accepted_;
 
-  // --- SpO2 decimation ---
-  accIr_ += ir;
-  accRed_ += red;
-  if (++accN_ == 4) {
-    irDec_[decHead_] = accIr_ / 4;
-    redDec_[decHead_] = accRed_ / 4;
-    decHead_ = (decHead_ + 1) % SPO2_N;
-    if (decCount_ < SPO2_N) decCount_++;
-    accIr_ = accRed_ = 0;
-    accN_ = 0;
-  }
-
   // --- filter ---
   const float x = (float)ir;
   if (!primed_) {
+    bpRed_.prime((float)red);
+    bpIr_.prime(x);
+    dcRed_ = (float)red;
+    dcIr_ = x;
+    startSpo2Interval();
     dc_ = x;
     dc2_ = lp1_ = lp2_ = y_ = yPrev_ = 0;
     for (float &v : lpHist_) v = 0;
@@ -103,6 +121,17 @@ bool PulseProcessor::addSample(uint32_t red, uint32_t ir) {
   lpPos_ = (lpPos_ + 1) % SLOPE_SPAN;
   yPrev_ = y_;
   y_ = lp2_ - lpOld;
+
+  // --- SpO2 accumulation (same filter on both channels) ---
+  const float acRed = bpRed_.process((float)red);
+  const float acIr = bpIr_.process(x);
+  dcRed_ += ((float)red - dcRed_) * SPO2_DC_ALPHA;
+  dcIr_ += (x - dcIr_) * SPO2_DC_ALPHA;
+  if (n_ >= settleUntil_) {
+    sqRed_ += (double)acRed * acRed;
+    sqIr_ += (double)acIr * acIr;
+    sqN_++;
+  }
 
   // --- amplitude tracking: decay slowly, faster if beats have stopped ---
   amp_ *= (n_ - lastPeakIdx_ > 2 * FS) ? 0.99f : 0.9995f;
@@ -149,6 +178,7 @@ void PulseProcessor::onPulseEnd() {
   // the signal genuinely got stronger) and break the beat sequence.
   if (amp_ > MIN_AMP && pMax_ > amp_ * ARTIFACT_FACTOR) {
     recordOutcome(false);
+    startSpo2Interval();
     amp_ += (pMax_ - amp_) * 0.1f;
     haveLastBeat_ = false;
     lastAccepted_ = false;
@@ -181,6 +211,7 @@ void PulseProcessor::onBeat(double t) {
   if (!haveLastBeat_) {
     haveLastBeat_ = true;
     lastBeatT_ = t;
+    startSpo2Interval();
     return;
   }
   const float rrMsF = (float)((t - lastBeatT_) * (1000.0 / FS));
@@ -195,6 +226,7 @@ void PulseProcessor::onBeat(double t) {
 
   recordOutcome(ok);
   if (!ok) {
+    startSpo2Interval();
     lastAccepted_ = false;
     if (++consecutiveRejects_ >= MAX_CONSECUTIVE_REJECTS) {
       // Probably locked onto a stale rhythm: start the history over.
@@ -207,6 +239,17 @@ void PulseProcessor::onBeat(double t) {
   consecutiveRejects_ = 0;
   pushRr(rr);
   lastAcceptIdx_ = (uint32_t)t;
+
+  // One ratio of ratios per clean beat interval. RMS of the band-passed
+  // signal stands in for the AC amplitude; with the same filter and pulse
+  // shape on both channels the ratio equals the peak-to-peak ratio.
+  if (sqN_ > FS / 4 && sqIr_ > 0 && dcRed_ > 0 && dcIr_ > 0) {
+    const float r = (float)(sqrt(sqRed_ / sqIr_) * (dcIr_ / dcRed_));
+    ratio_[ratioHead_] = r;
+    ratioHead_ = (ratioHead_ + 1) % SPO2_N;
+    if (ratioCount_ < SPO2_N) ratioCount_++;
+  }
+  startSpo2Interval();
 }
 
 void PulseProcessor::pushRr(uint16_t rr) {
@@ -303,21 +346,28 @@ float PulseProcessor::hrvQuality() const {
   return (float)successiveDiffs(sumSq) / (rrCount_ - 1);
 }
 
-bool PulseProcessor::computeSpO2(int32_t &spo2) {
-#ifdef ARDUINO
-  if (decCount_ < SPO2_N) return false;
-  static uint32_t ir[SPO2_N], red[SPO2_N];
-  for (int i = 0; i < SPO2_N; i++) {
-    const int idx = (decHead_ + i) % SPO2_N;  // oldest first
-    ir[i] = irDec_[idx];
-    red[i] = redDec_[idx];
+float PulseProcessor::spo2Ratio() const {
+  const int k = ratioCount_;
+  if (k < SPO2_MIN_BEATS) return 0;
+  float v[SPO2_N];
+  for (int i = 0; i < k; i++) v[i] = ratio_[i];
+  for (int i = 1; i < k; i++) {  // insertion sort
+    float key = v[i];
+    int j = i - 1;
+    while (j >= 0 && v[j] > key) { v[j + 1] = v[j]; j--; }
+    v[j + 1] = key;
   }
-  int8_t valid, hrValid;
-  int32_t hr;
-  maxim_heart_rate_and_oxygen_saturation(ir, SPO2_N, red, &spo2, &valid, &hr, &hrValid);
-  return valid && spo2 >= 70 && spo2 <= 100;
-#else
-  (void)spo2;
-  return false;
-#endif
+  return (k % 2) ? v[k / 2] : 0.5f * (v[k / 2 - 1] + v[k / 2]);
+}
+
+// Common linear approximation, SpO2 = 110 - 25 R. Not calibrated for this
+// sensor and placement, so treat it as rough; with a clip-on oximeter as a
+// reference, fit SPO2_A and SPO2_B (settings.h) to the logged R.
+bool PulseProcessor::computeSpO2(float &spo2) const {
+  if (!hasHeartRate()) return false;
+  const float r = spo2Ratio();
+  if (r <= 0) return false;
+  spo2 = SPO2_A - SPO2_B * r;
+  if (spo2 > 100) spo2 = 100;
+  return spo2 >= 70;
 }

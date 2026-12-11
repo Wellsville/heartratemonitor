@@ -11,7 +11,8 @@
 //   they feed heart rate and HRV.
 // - Only intervals from truly consecutive beats are paired for RMSSD, so
 //   gaps, rejected beats and data loss never produce fake variability.
-// - Optionally keeps a 25 Hz decimated buffer for the Maxim SpO2 algorithm.
+// - SpO2 from the ratio of ratios R = (AC/DC red) / (AC/DC IR), measured
+//   over each accepted beat interval and median-filtered over recent beats.
 //
 // No Arduino dependencies, so it can be unit-tested on the host.
 
@@ -19,7 +20,7 @@ class PulseProcessor {
  public:
   static constexpr int FS = 100;            // input sample rate (Hz)
   static constexpr int RR_N = 160;          // R-R history (~2 min at rest)
-  static constexpr int SPO2_N = 100;        // 4 s at 25 Hz (Maxim algorithm)
+  static constexpr int SPO2_N = 9;          // per-beat R values kept (median)
   static constexpr int SLOPE_SPAN = 8;      // samples for the slope estimate
 
   PulseProcessor() { reset(); }
@@ -43,8 +44,11 @@ class PulseProcessor {
   // beats with no missed/extra beat between them. Low = noisy window.
   float hrvQuality() const;
 
-  // Runs the Maxim algorithm on the last 4 s. Returns true if valid.
-  bool computeSpO2(int32_t &spo2);
+  // SpO2 (%) from the median R of recent clean beats. Returns false if the
+  // signal quality gate fails or too few beats have been measured.
+  bool computeSpO2(float &spo2) const;
+  // Median ratio of ratios (0 if not enough beats). Logged for calibration.
+  float spo2Ratio() const;
 
   uint16_t lastRr() const { return rrCount_ ? rr_[(rrHead_ + RR_N - 1) % RR_N] : 0; }
   int rrCount() const { return rrCount_; }
@@ -90,9 +94,20 @@ class PulseProcessor {
   bool paired_[RR_N];    // true if rr_[i] directly follows the previous entry
   int rrHead_, rrCount_;
 
-  // SpO2 decimation (100 Hz -> 25 Hz)
-  uint32_t irDec_[SPO2_N], redDec_[SPO2_N];
-  int decHead_, decCount_;
-  uint32_t accIr_, accRed_;
-  int accN_;
+  // SpO2: identical band-pass on red and IR, so the AC ratio isn't skewed by
+  // the filter. Sums of squares are accumulated between accepted beats.
+  struct BandPass {
+    float dc, hp, lp1, lp2;
+    float hist[SLOPE_SPAN];
+    int pos;
+    void prime(float x) { dc = x; hp = lp1 = lp2 = 0; for (float &v : hist) v = 0; pos = 0; }
+    float process(float x);
+  };
+  void startSpo2Interval();
+  BandPass bpRed_, bpIr_;
+  float dcRed_, dcIr_;   // slow DC levels for normalisation
+  double sqRed_, sqIr_;  // sum of AC^2 over the current beat interval
+  int sqN_;
+  float ratio_[SPO2_N];
+  int ratioHead_, ratioCount_;
 };

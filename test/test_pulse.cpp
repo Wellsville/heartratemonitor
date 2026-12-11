@@ -33,9 +33,13 @@ int main(int argc, char** argv) {
     double ir = 120000 + drift * sin(ts * 2 * M_PI * 0.25) - 400 * pulse + noiseAmp * nd(rng);
     if (n == 30000) { for (int g = 0; g < 50; g++) p.addSample(0, 400000); } // motion spike
     if (n == 20000) p.markGap();
-    if (p.addSample((uint32_t)(ir * 0.8), (uint32_t)ir)) detected.push_back(p.lastRr());
+    // Red: half the IR modulation depth (R = 0.5 -> SpO2 97.5).
+    double red = 90000 + 0.75 * drift * sin(ts * 2 * M_PI * 0.25) - 150 * pulse + noiseAmp * nd(rng);
+    if (p.addSample((uint32_t)red, (uint32_t)ir)) detected.push_back(p.lastRr());
   }
   printf("drift=%.0f noise=%.0f true beats=%zu accepted RR=%zu\n", drift, noiseAmp, beats.size(), detected.size());
   printf("HR=%.1f (true ~75)  RMSSD=%.1f ms (true %.1f)  hasHrv=%d  quality=%.0f%%\n",
          p.heartRate(), p.rmssd(), sqrt(trueSumSq / trueN), p.hasHrv(), 100 * p.hrvQuality());
+  float spo2 = 0; bool ok = p.computeSpO2(spo2);
+  printf("SpO2 R=%.3f (true 0.500)  SpO2=%.1f valid=%d\n", p.spo2Ratio(), spo2, ok);
 }

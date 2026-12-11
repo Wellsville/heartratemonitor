@@ -19,9 +19,13 @@
 // cable to the hand; use 400000 only with short wires.
 #define I2C_CLOCK 100000
 
-// SpO2 from this red/IR setup is unreliable, so it is off by
-// default. Set to 1 to publish it anyway (fingertip placement works better).
-#define ENABLE_SPO2 0
+// SpO2 from the red/IR ratio of ratios R (median over recent clean beats),
+// converted with SpO2 = SPO2_A - SPO2_B * R. The default line is a generic
+// approximation, not calibrated for this sensor: treat SpO2 as rough. To
+// calibrate, wear a clip-on oximeter and note R (web page / serial log).
+#define ENABLE_SPO2 1
+#define SPO2_A 110.0f
+#define SPO2_B 25.0f
 
 // ---- Stress baseline -------------------------------------------------------
 // Each viewer's resting HRV is learned from the first readings after the

@@ -507,6 +507,14 @@ void handleStatus() {
   j += hrv && baseline.ready() ? String(baseline.stress(r)) : String(F("null"));
   j += F(",\"quality\":");
   j += hrv ? String(lroundf(100 * pulse.hrvQuality())) : String(F("null"));
+#if ENABLE_SPO2
+  float spo2;
+  const bool spo2Ok = contact && pulse.computeSpO2(spo2);
+  j += F(",\"spo2\":");
+  j += spo2Ok ? String(lroundf(spo2)) : String(F("null"));
+  j += F(",\"spo2R\":");
+  j += contact && pulse.spo2Ratio() > 0 ? String(pulse.spo2Ratio(), 3) : String(F("null"));
+#endif
   j += F(",\"ir\":");
   j += lastIr;
   j += F(",\"rssi\":");
@@ -658,6 +666,13 @@ void publishReadings() {
         Serial.printf("stress=calibrating %d%% ", baseline.progress());
       }
     }
+#if ENABLE_SPO2
+    if (contact && pulse.spo2Ratio() > 0) {
+      float spo2;
+      if (pulse.computeSpO2(spo2)) Serial.printf("spo2=%.0f ", spo2);
+      Serial.printf("R=%.3f ", pulse.spo2Ratio());
+    }
+#endif
     Serial.printf("dropped=%u mqtt=%d\n", droppedSamples, mqtt.connected());
 #endif
   }
@@ -700,7 +715,7 @@ void publishReadings() {
 #if ENABLE_SPO2
   if (now - lastSpo2Publish >= SPO2_PUBLISH_INTERVAL) {
     lastSpo2Publish = now;
-    int32_t spo2;
+    float spo2;
     if (contact && mqtt.connected() && pulse.computeSpO2(spo2)) {
       publishFloat(MQTT_TOPIC_SPO2, spo2, 0);
     }

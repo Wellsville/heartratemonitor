@@ -118,7 +118,7 @@ The device recalibrates on its own if the sensor is off for more than 5 minutes,
 - This is a hobby project, not a medical device. The stress score only measures HRV relative to a resting baseline; it doesn't diagnose anything.
 - Movement and changing finger pressure disturb the signal. Readings are best when the hand is resting.
 - HRV changes over minutes, so stress responds over 1–2 minutes. Heart rate is the faster signal for in-the-moment reactions.
-- SpO2 is off by default (`ENABLE_SPO2`) because it is unreliable with this setup.
+- SpO2 is a rough estimate: the conversion from the red/IR ratio isn't calibrated for this sensor. To calibrate it, compare against a clip-on oximeter and adjust `SPO2_A`/`SPO2_B` in `include/settings.h`.
 
 ## Development
 

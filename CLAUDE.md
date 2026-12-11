@@ -26,7 +26,7 @@ Real-time heart rate monitoring using a Wemos D1 Mini and a MAX30102 sensor stra
 - The wrist does not work with this red/IR sensor (pulse was ~3% of the signal).
 - Block ambient light, and insulate exposed pins (kapton tape, heat-shrink or hot glue), leaving the optical window clear.
 - Tune `LED_POWER` and `CONTACT_THRESHOLD` from the serial log. Set `DEBUG_PLOT 1` to see the waveform in the serial plotter.
-- SpO2 is unreliable with this setup and is off by default (`ENABLE_SPO2`).
+- SpO2 is on (`ENABLE_SPO2`) but uncalibrated: treat it as rough (see Design notes).
 
 ## Existing Infrastructure
 
@@ -56,7 +56,7 @@ Topics are under `heartrate/<DEVICE_ID>/`:
 | `heartrate/events` (shared, not per device) | game event text: `🏈/🏒/🏆 …` from the HA score automation, `<viewer>: <text>` from "Mark moment"; not retained | on event |
 | `baseline/reset` | send `RESET` to recalibrate (HA button) | command |
 | `identify` | any payload: flash the LED (HA "Identify" button) | command |
-| `spo2`    | % (only if `ENABLE_SPO2`)    | 10 s               |
+| `spo2`    | % (rough, uncalibrated; only if `ENABLE_SPO2`) | 10 s     |
 | `contact` | `ON`/`OFF`, retained         | on change + every 60 s |
 | `rssi`    | WiFi dBm                     | 60 s               |
 | `status`  | `online`/`offline` (LWT), retained | on connect   |
@@ -119,6 +119,7 @@ heartratemonitor/
 - Quality gate (`hasHeartRate`): at least 6 accepted intervals, at least 7 of the last 10 beats accepted, and spread (MAD) of the last 8 intervals within 10% of the median. Nothing is published otherwise. Heart rate is published only after the gate passes 3 checks in a row (`HR_STABLE_CHECKS`).
 - Stress is per viewer. After the sensor goes on, and once 60 beats are buffered, 30 RMSSD readings (5 min) are taken; their median becomes the baseline. A reading counts only if at least 80% of the RMSSD window is clean consecutive beats (`BASELINE_MIN_QUALITY`); otherwise calibration pauses, because missed or extra beats inflate RMSSD. Stress = drop below baseline, with a 65% drop = 100. The finished baseline is saved in flash (EEPROM bytes 40–44, after the viewer name) and restored at boot, so restarts, power cuts and OTA updates keep it; every reset clears the saved copy too. The baseline resets after 5 min off the skin, or from the HA button or web page (which also clears the beat history, so calibration uses only beats after the press; heart rate pauses ~10 s). Stress responds over 1–2 min; heart rate is the faster "moment" signal.
 - Placement: a fingertip held by a velcro strap with constant pressure works (matched a watch at 74–77 bpm). The wrist does not work with this red/IR sensor: pulse was about 3% of the signal.
+- SpO2: the Maxim reference algorithm (`spo2_algorithm.h`) was dropped; it was unreliable. Instead red and IR go through the same band-pass + slope filter, and for each accepted beat interval R = (RMS red slope / DC red) / (RMS IR slope / DC IR). The slope suppresses breathing drift, which otherwise pulls R toward 1. SpO2 = `SPO2_A` − `SPO2_B`·R (default 110 − 25R, a generic line, not calibrated) from the median R of the last 9 beats, only while the heart-rate quality gate passes. On a fingertip at rest R was ~0.44–0.53 (median ~0.50), reading 97–98% while a watch showed 97%; one reference point can only check the offset, not the slope. R is shown on the web page and serial log; to calibrate, compare with a clip-on oximeter and refit `SPO2_A`/`SPO2_B` in `settings.h`.
 - For HRV, R-R intervals are rejected if they are outside 300–1500 ms or more than 30% from the recent median. RMSSD only pairs consecutive accepted beats, and drops successive differences above 20%.
 
 ### Hostname and identify

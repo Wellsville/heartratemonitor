@@ -100,7 +100,7 @@ async function poll(){
   const st=$('stress');st.textContent=s.stress??'–';st.style.color=s.stress==null?'':color(s.stress);
   $('contact').textContent=s.contact?'Sensor on':'Sensor off';
   $('cdot').style.background=s.contact?'var(--ok)':'var(--dim)';
-  $('signal').textContent=s.contact&&s.quality!=null?'Signal '+s.quality+'%':'';
+  $('signal').textContent=(s.contact&&s.quality!=null?'Signal '+s.quality+'%':'')+(s.spo2!=null?'  SpO2 '+s.spo2+'%':s.spo2R!=null?'  R '+s.spo2R:'');
   const c=s.calibration;ready=c.ready;
   $('calbar').style.width=c.progress+'%';
   $('calbar').style.background=c.ready?'var(--ok)':'var(--acc)';
