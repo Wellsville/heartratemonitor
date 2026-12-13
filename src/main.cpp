@@ -39,6 +39,7 @@ constexpr int SAMPLES_PER_READ = 5;   // 30 bytes per I2C transfer
 
 constexpr int CONTACT_ON_SAMPLES = 50;    // 0.5 s above threshold
 constexpr int CONTACT_OFF_SAMPLES = 30;   // 0.3 s below threshold
+constexpr unsigned long SENSOR_STALL_MS = 1000;  // no samples this long: re-init
 
 MAX30105 sensor;
 PulseProcessor pulse;
@@ -69,6 +70,8 @@ unsigned long contactLostAt = 0;
 bool calibrationPaused = false;  // last calibration reading rejected (noisy)
 
 unsigned long lastSensorRetry = 0;
+unsigned long lastSampleAt = 0;  // millis() of the last FIFO sample
+bool otaActive = false;          // sensor is shut down for an OTA update
 unsigned long lastMqttAttempt = 0;
 unsigned long lastHrPublish = 0;
 unsigned long lastHrvPublish = 0;
@@ -94,6 +97,19 @@ const char *hostName() {
 #else
   static char name[24];
   if (!name[0]) snprintf(name, sizeof(name), "hrmonitor%d", deviceNumber());
+  return name;
+#endif
+}
+
+// Home Assistant device name: DEVICE_NAME from config.h if set, otherwise
+// "Heart Rate Monitor <N>". HA builds entity ids from it
+// (sensor.heart_rate_monitor_<N>_heart_rate), which Grafana matches on.
+const char *deviceName() {
+#ifdef DEVICE_NAME
+  return DEVICE_NAME;
+#else
+  static char name[32];
+  if (!name[0]) snprintf(name, sizeof(name), "Heart Rate Monitor %d", deviceNumber());
   return name;
 #endif
 }
@@ -198,6 +214,7 @@ bool setupSensor() {
   sensor.setup(LED_POWER, /*sampleAverage=*/4, /*ledMode=*/2,
                /*sampleRate=*/400, /*pulseWidth=*/411, ADC_RANGE);
   sensor.clearFIFO();
+  lastSampleAt = millis();
   Serial.println("MAX30102 ready.");
   return true;
 }
@@ -219,6 +236,7 @@ void setContact(bool on) {
 
 void processSample(uint32_t red, uint32_t ir) {
   lastIr = ir;
+  lastSampleAt = millis();
 
   // Debounced contact detection.
   const bool raw = ir > CONTACT_THRESHOLD;
@@ -287,10 +305,12 @@ void setupOta() {
   ArduinoOTA.setPassword(OTA_PASSWORD);
   ArduinoOTA.onStart([]() {
     Serial.println("OTA update starting");
+    otaActive = true;
     if (sensorOk) sensor.shutDown();
   });
   ArduinoOTA.onError([](ota_error_t e) {
     Serial.printf("OTA error %u\n", e);
+    otaActive = false;
     if (sensorOk) sensor.wakeUp();
   });
   ArduinoOTA.begin();  // also starts mDNS as <hostname>.local
@@ -309,9 +329,9 @@ void publishDiscovery(const char *component, const char *key, const char *name,
   snprintf(payload, sizeof(payload),
            "{\"name\":\"%s\",\"uniq_id\":\"" DEVICE_ID "_%s\",\"stat_t\":\"%s\","
            "\"avty_t\":\"" MQTT_TOPIC_STATUS "\",%s,"
-           "\"dev\":{\"ids\":[\"" DEVICE_ID "\"],\"name\":\"" DEVICE_NAME "\","
+           "\"dev\":{\"ids\":[\"" DEVICE_ID "\"],\"name\":\"%s\","
            "\"mf\":\"DIY\",\"mdl\":\"Wemos D1 Mini + MAX30102\"}}",
-           name, key, stateTopic, extra);
+           name, key, stateTopic, extra, deviceName());
   if (!mqtt.publish(topic, payload, true)) {
     Serial.printf("Discovery publish failed for %s (payload %u bytes)\n", key, strlen(payload));
   }
@@ -730,7 +750,7 @@ void publishReadings() {
 void setup() {
   Serial.begin(115200);
   Serial.println();
-  Serial.println("Heart Rate Monitor " DEVICE_NAME);
+  Serial.println(deviceName());
   Serial.printf("Hostname: %s\n", hostName());
 
   pinMode(LED_BUILTIN, OUTPUT);
@@ -768,6 +788,17 @@ void loop() {
   }
 
   serviceSensor();
+
+  // A sensor that browns out (e.g. a supply dip when WiFi transmits) resets to
+  // its defaults: it still answers on I2C but stops sampling, so the FIFO
+  // stays empty with no errors. Set it up again if no samples arrive.
+  if (sensorOk && !otaActive && millis() - lastSampleAt > SENSOR_STALL_MS) {
+    Serial.println("Sensor stopped sampling (power glitch?), setting it up again");
+    pulse.markGap();
+    lastSensorRetry = millis();
+    sensorOk = setupSensor();
+  }
+
   serviceNetwork();
   serviceSensor();  // drain again in case the network step took a while
   publishReadings();

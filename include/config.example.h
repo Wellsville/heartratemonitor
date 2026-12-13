@@ -17,7 +17,9 @@
 // Network hostname defaults to hrmonitor<N> (from DEVICE_ID), e.g.
 // http://hrmonitor1.local/. Uncomment to override.
 // #define HOSTNAME "hrmonitor1"
-#define DEVICE_NAME "Heart Rate Monitor 1"
+// Home Assistant device name defaults to "Heart Rate Monitor <N>" (from
+// DEVICE_ID). Uncomment to override.
+// #define DEVICE_NAME "Heart Rate Monitor 1"
 
 // OTA (over-the-air) update password. Upload with:
 //   HRM_OTA_PASSWORD=<this value> pio run -e d1_mini_ota -t upload
