@@ -50,6 +50,7 @@ Topics are under `heartrate/<DEVICE_ID>/`:
 | `bpm`     | heart rate                   | 1 s                |
 | `hrv`     | RMSSD in ms (~2 min window)  | 10 s               |
 | `stress`  | 0–100, RMSSD drop vs this viewer's baseline | 10 s (after calibration) |
+| `reaction` | 0–100, heart rate above this viewer's 20‑min median (+20 bpm = 100) | 10 s (after 3 min) |
 | `baseline` | baseline RMSSD in ms, retained (empty while calibrating) | on change |
 | `calibration` | baseline progress %, retained | 10 s while calibrating |
 | `viewer`  | viewer name set on the web page ("Viewer N" if unset), retained | on change / connect |
@@ -61,7 +62,7 @@ Topics are under `heartrate/<DEVICE_ID>/`:
 | `rssi`    | WiFi dBm                     | 60 s               |
 | `status`  | `online`/`offline` (LWT), retained | on connect   |
 
-Nothing is published while the sensor is off the skin. bpm, hrv, stress and contact are discovered with `force_update`, so HA (and InfluxDB) records every reading, not only changes. HA entities expire, so history shows gaps instead of zeros. Devices appear in HA automatically through MQTT discovery.
+`MQTT_TOPIC_REACTION` has a default in `main.cpp`, so older `config.h` files work unchanged. Nothing is published while the sensor is off the skin. bpm, hrv, stress, reaction and contact are discovered with `force_update`, so HA (and InfluxDB) records every reading, not only changes. HA entities expire, so history shows gaps instead of zeros. Devices appear in HA automatically through MQTT discovery.
 
 ## Commands
 
@@ -77,9 +78,11 @@ pio run -e d1_mini -t upload && pio device monitor
 # Later updates over WiFi (OTA password is in include/config.h)
 HRM_OTA_PASSWORD=... pio run -e d1_mini_ota -t upload --upload-port hrmonitor1.local
 
-# Host tests: beat detector (synthetic signal: [noise] [drift]) and stress baseline
+# Host tests: beat detector (synthetic signal: [noise] [drift] [bump] [rr]), stress baseline, reaction score
 g++ -O2 -std=c++17 -Isrc test/test_pulse.cpp src/pulse.cpp -o /tmp/test_pulse && /tmp/test_pulse 20 1000
+/tmp/test_pulse 20 400 0.45 0.9   # strong secondary wave at ~67 bpm: must not read double
 g++ -O2 -std=c++17 -Isrc test/test_stress.cpp -o /tmp/test_stress && /tmp/test_stress
+g++ -O2 -std=c++17 -Isrc test/test_reaction.cpp -o /tmp/test_reaction && /tmp/test_reaction
 
 # Watch the device's MQTT traffic (mosquitto_sub exits cleanly with -W; don't wrap it in `timeout`)
 mosquitto_sub -h <broker> -u <user> -P <pass> -t 'heartrate/heartratemonitor-1/#' -v -W 15
@@ -99,6 +102,7 @@ heartratemonitor/
 │   ├── main.cpp           # FIFO reading, contact detection, WiFi/MQTT/OTA, HA discovery
 │   ├── pulse.h/.cpp       # filtering, beat detection, R-R validation, quality gate, HR, RMSSD, SpO2
 │   ├── stress.h           # per-viewer HRV baseline and stress score
+│   ├── reaction.h         # heart rate vs the viewer's rolling 20-min median
 │   └── webpage.h          # web interface (HTML/JS in PROGMEM)
 ├── homeassistant/
 │   └── game-events-automation.yaml  # Team Tracker scores (Bills, Sabres) -> heartrate/events (paste into HA)
@@ -107,7 +111,8 @@ heartratemonitor/
 │   └── heartrate-dashboard.json  # import into Grafana (InfluxQL)
 └── test/
     ├── test_pulse.cpp     # host-side test with synthetic PPG
-    └── test_stress.cpp    # host-side test of the baseline/stress logic
+    ├── test_stress.cpp    # host-side test of the baseline/stress logic
+    └── test_reaction.cpp  # host-side test of the reaction score
 ```
 
 ### Design notes
@@ -117,8 +122,10 @@ heartratemonitor/
 - Beats are timed at the steepest point of the systolic upstroke (smoothed slope + parabolic interpolation). This ignores breathing drift and gives about 3 ms of jitter on clean signals.
 - I2C bus recovery runs before every sensor init. If the ESP resets mid-read (flash, OTA, crash), the sensor keeps power and can hold SDA low, so the bus looks empty. Clocking SCL frees it. The first transaction after recovery can still fail, so `begin()` is retried 3 times.
 - Sensor watchdog: a MAX30102 that browns out (seen on a prototype with loose jumpers, right when WiFi transmits the discovery burst) resets to defaults and stops sampling while still answering on I2C, so the FIFO just stays empty. If no samples arrive for 1 s (`SENSOR_STALL_MS`), the sensor is set up again. Skipped during OTA, which shuts the sensor down on purpose.
+- Doubling check: a strong secondary (dicrotic) wave about halfway between beats can be counted as a beat of its own. This happens at slow resting rates right after the R-R history restarts, while the refractory period is only 300 ms. The doubled rhythm is regular, so it passes the quality gate (Dec 13: a viewer at ~66 bpm read 137 seven seconds after "Start calibration" cleared the history, and 151 five minutes later, each for 3 s). After each accepted beat, the filtered waveform's correlation one detected interval back is compared with two and three intervals back (the sum of the last 2 or 3 intervals, if ≤ 1.5 s). Repeating much better after 2–3 intervals (≥ 0.6, and 0.4 above the 1-interval value) on two checks in a row restarts the history, with a refractory floor of 3/4 of the real heartbeat until 3 intervals are in. Heart rate is withheld while a check is pending. In simulation (`test_pulse` with `[bump] [rr]`) it removes doubling for secondary waves up to ~45% of the pulse height at ~67 bpm (was ~80% of reported seconds doubled), with no false restarts on clean or noisy signals. It does not fix every case: a secondary wave nearly as large as the pulse, or rates near 50 bpm and below, can still be miscounted (the original code fails there too). The count is logged as `doubled=` on the serial line.
 - Quality gate (`hasHeartRate`): at least 6 accepted intervals, at least 7 of the last 10 beats accepted, and spread (MAD) of the last 8 intervals within 10% of the median. Nothing is published otherwise. Heart rate is published only after the gate passes 3 checks in a row (`HR_STABLE_CHECKS`).
 - Stress is per viewer. After the sensor goes on, and once 60 beats are buffered, 30 RMSSD readings (5 min) are taken; their median becomes the baseline. A reading counts only if at least 80% of the RMSSD window is clean consecutive beats (`BASELINE_MIN_QUALITY`); otherwise calibration pauses, because missed or extra beats inflate RMSSD. Stress = drop below baseline, with a 65% drop = 100. The finished baseline is saved in flash (EEPROM bytes 40–44, after the viewer name) and restored at boot, so restarts, power cuts and OTA updates keep it; every reset clears the saved copy too. The baseline resets after 5 min off the skin, or from the HA button or web page (which also clears the beat history, so calibration uses only beats after the press; heart rate pauses ~10 s). Stress responds over 1–2 min; heart rate is the faster "moment" signal.
+- Reaction (`reaction.h`): mean of the published heart rates over each 10 s interval (needs > 5 of them), compared with the median of the last 120 such readings (20 min); +20 bpm = 100. It is published after 18 readings (3 min). Unlike stress, it needs no calibration and follows slow drift over the evening, so it shows moments. On Dec 13 the stress score mostly reflected when each viewer calibrated: one sat at 50–75% all game, another near 0. History is kept through short sensor-off breaks and cleared with the baseline (reset button, or `BASELINE_RESET_AFTER` off the skin). Replayed on the Dec 13 per-second data, each viewer averaged ~10 and was ≥ 50 only 5–8% of the time. Peaks matched a GB touchdown (2 viewers within 4 min) and the game-winning drive. But the largest peaks were at halftime, when everyone got up: heart rate also rises with standing and moving, so not every peak is the game. Peaks shared by several viewers at once are the best sign of a game moment.
 - Placement: a fingertip held by a velcro strap with constant pressure works (matched a watch at 74–77 bpm). The wrist does not work with this red/IR sensor: pulse was about 3% of the signal.
 - SpO2: the Maxim reference algorithm (`spo2_algorithm.h`) was dropped; it was unreliable. Instead red and IR go through the same band-pass + slope filter, and for each accepted beat interval R = (RMS red slope / DC red) / (RMS IR slope / DC IR). The slope suppresses breathing drift, which otherwise pulls R toward 1. SpO2 = `SPO2_A` − `SPO2_B`·R (default 110 − 25R, a generic line, not calibrated) from the median R of the last 9 beats, only while the heart-rate quality gate passes. On a fingertip at rest R was ~0.44–0.53 (median ~0.50), reading 97–98% while a watch showed 97%; one reference point can only check the offset, not the slope. R is shown on the web page and serial log; to calibrate, compare with a clip-on oximeter and refit `SPO2_A`/`SPO2_B` in `settings.h`.
 - For HRV, R-R intervals are rejected if they are outside 300–1500 ms or more than 30% from the recent median. RMSSD only pairs consecutive accepted beats, and drops successive differences above 20%.
@@ -141,6 +148,8 @@ heartratemonitor/
 - The Grafana data source ("homeassistant") uses InfluxQL, so the dashboard queries are InfluxQL. They search all measurements (`FROM /.*/`) because HA names measurements after units, and a Grafana "rename by regex" transform turns `heart_rate_monitor_N_*` into "Viewer N". Hidden variables `name1`–`name8` then look up each device's latest `heart_rate_monitor_N_viewer` state (field `state`), and field overrides relabel "Viewer N" with it. With no name set, the firmware publishes "Viewer N", so a label always exists.
 - Time-series panels set a minimum interval matching the publish rate (heart rate 2 s, stress/HRV 10 s, contact 1 m). Finer buckets are mostly empty and the line breaks into invisible dots.
 - Game events: every device publishes a retained discovery config for one shared sensor, `sensor.game_events` (entity_id tag `game_events`, field `state`). The dashboard has two annotation queries on it: "Scores" (state starts with 🏈, 🏒 or 🏆, from the HA automation using the Team Tracker HACS integration; teams: Bills `sensor.nfl_buffalo_bills`, Sabres `sensor.nhl_buffalo_sabres`) and "Moments" (everything else). ESPN data behind Team Tracker lags TV by roughly 10–60 s, so score markers land after the reaction.
+- The "Reaction" time series uses the same 10 s minimum interval and colour bands as Stress.
+- "Room reaction" counts viewers whose reaction is ≥ 50 (`ROOM_THRESHOLD` in the generator) in the same 1-minute bucket, as coloured bars (1 yellow, 2 orange, 3+ red). It is one InfluxQL subquery: each viewer's max per bucket, then `count` where ≥ 50, `fill(0)`. All reaction sensors share the `%` measurement, so the result is one series. On the Dec 13 replay, 2+ viewers at once flagged the 9:30 GB TD, the Bills TD before half, halftime, and a 10:55 big play with no score marker; it missed the final drive, which only one viewer reacted to.
 - The "now" panels query only the last minute, so a viewer with the sensor off shows "No data" instead of a stale value.
 
 ## Goals

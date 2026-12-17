@@ -22,8 +22,14 @@
 #include "MAX30105.h"
 #include "config.h"
 #include "pulse.h"
+#include "reaction.h"
 #include "stress.h"
 #include "webpage.h"
+
+// Added after the first release: existing config.h files don't define it.
+#ifndef MQTT_TOPIC_REACTION
+#define MQTT_TOPIC_REACTION "heartrate/" DEVICE_ID "/reaction"
+#endif
 
 namespace {
 
@@ -44,6 +50,7 @@ constexpr unsigned long SENSOR_STALL_MS = 1000;  // no samples this long: re-ini
 MAX30105 sensor;
 PulseProcessor pulse;
 StressBaseline baseline(BASELINE_SAMPLES, STRESS_FULL_DROP);
+HrReaction reaction(REACTION_WINDOW, REACTION_MIN_SAMPLES, REACTION_FULL_RISE);
 WiFiClient wifiClient;
 PubSubClient mqtt(wifiClient);
 ESP8266WebServer web(80);
@@ -68,6 +75,9 @@ uint32_t lastIr = 0;
 uint32_t droppedSamples = 0;
 unsigned long contactLostAt = 0;
 bool calibrationPaused = false;  // last calibration reading rejected (noisy)
+float hrSum = 0;                 // published heart rates since the last reaction reading
+int hrReadings = 0;
+int lastReaction = -1;           // last reaction score published (-1 = none)
 
 unsigned long lastSensorRetry = 0;
 unsigned long lastSampleAt = 0;  // millis() of the last FIFO sample
@@ -351,6 +361,9 @@ void publishAllDiscovery() {
   publishDiscovery("sensor", "stress", "Stress", MQTT_TOPIC_STRESS,
                    "\"unit_of_meas\":\"%\",\"stat_cla\":\"measurement\","
                    "\"ic\":\"mdi:emoticon-angry-outline\",\"exp_aft\":30,\"frc_upd\":true");
+  publishDiscovery("sensor", "reaction", "Reaction", MQTT_TOPIC_REACTION,
+                   "\"unit_of_meas\":\"%\",\"stat_cla\":\"measurement\","
+                   "\"ic\":\"mdi:flash-alert\",\"exp_aft\":30,\"frc_upd\":true");
   publishDiscovery("sensor", "baseline", "HRV Baseline", MQTT_TOPIC_BASELINE,
                    "\"unit_of_meas\":\"ms\",\"ic\":\"mdi:heart-cog\",\"ent_cat\":\"diagnostic\"");
   publishDiscovery("sensor", "calibration", "Baseline Calibration", MQTT_TOPIC_CALIBRATION,
@@ -428,6 +441,8 @@ void loadBaseline() {
 
 void resetBaseline(const char *why) {
   baseline.reset();
+  reaction.reset();
+  lastReaction = -1;
   // Also drop the beat history, so calibration starts from fresh beats
   // (BASELINE_MIN_BEATS) instead of the last ~2 min from before the reset.
   // Heart rate pauses for ~10 s while it refills.
@@ -525,6 +540,8 @@ void handleStatus() {
   j += hrv ? String(r, 1) : String(F("null"));
   j += F(",\"stress\":");
   j += hrv && baseline.ready() ? String(baseline.stress(r)) : String(F("null"));
+  j += F(",\"reaction\":");
+  j += contact && lastReaction >= 0 ? String(lastReaction) : String(F("null"));
   j += F(",\"quality\":");
   j += hrv ? String(lroundf(100 * pulse.hrvQuality())) : String(F("null"));
 #if ENABLE_SPO2
@@ -666,8 +683,10 @@ void publishReadings() {
       hrGoodStreak = 0;
     }
     const bool hrStable = hrGoodStreak >= HR_STABLE_CHECKS;
-    if (hrStable && mqtt.connected()) {
-      publishFloat(MQTT_TOPIC_HEARTRATE, pulse.heartRate(), 0);
+    if (hrStable) {
+      hrSum += pulse.heartRate();
+      hrReadings++;
+      if (mqtt.connected()) publishFloat(MQTT_TOPIC_HEARTRATE, pulse.heartRate(), 0);
     }
 #if !DEBUG_PLOT
     Serial.printf("IR=%6u contact=%d ", lastIr, contact);
@@ -686,6 +705,7 @@ void publishReadings() {
         Serial.printf("stress=calibrating %d%% ", baseline.progress());
       }
     }
+    if (lastReaction >= 0) Serial.printf("reaction=%d ", lastReaction);
 #if ENABLE_SPO2
     if (contact && pulse.spo2Ratio() > 0) {
       float spo2;
@@ -693,12 +713,26 @@ void publishReadings() {
       Serial.printf("R=%.3f ", pulse.spo2Ratio());
     }
 #endif
+    if (pulse.doublingResets()) Serial.printf("doubled=%u ", pulse.doublingResets());
     Serial.printf("dropped=%u mqtt=%d\n", droppedSamples, mqtt.connected());
 #endif
   }
 
   if (now - lastHrvPublish >= HRV_PUBLISH_INTERVAL) {
     lastHrvPublish = now;
+    // Reaction: mean heart rate of this interval vs the viewer's recent level.
+    // Needs most of the interval's readings, so a few lucky seconds don't count.
+    lastReaction = -1;
+    if (contact && hrReadings * HEARTRATE_PUBLISH_INTERVAL * 2 > HRV_PUBLISH_INTERVAL) {
+      const float hr = hrSum / hrReadings;
+      if (reaction.ready()) {
+        lastReaction = reaction.score(hr);
+        if (mqtt.connected()) publishFloat(MQTT_TOPIC_REACTION, lastReaction, 0);
+      }
+      reaction.addSample(hr);
+    }
+    hrSum = 0;
+    hrReadings = 0;
     if (contact && pulse.hasHrv()) {
       const float r = pulse.rmssd();
       // Calibrate only once the RMSSD window holds enough beats to be stable,
@@ -728,7 +762,8 @@ void publishReadings() {
   }
 
   // Off the skin for a long time: likely a different viewer next.
-  if (!contact && baseline.ready() && now - contactLostAt >= BASELINE_RESET_AFTER) {
+  if (!contact && (baseline.ready() || reaction.count() > 0) &&
+      now - contactLostAt >= BASELINE_RESET_AFTER) {
     resetBaseline("sensor off for too long");
   }
 

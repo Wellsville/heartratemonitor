@@ -15,9 +15,19 @@ def flux(metric, rng=None, agg=True, fn="mean", last=False, fill="null"):
     if not agg and not rng: sel = '"value"'
     return f'SELECT {sel} FROM /.*/ WHERE {where} {group}'
 
-def target(q, ref="A"):
+def target(q, ref="A", alias="$tag_entity_id"):
     return {"refId": ref, "datasource": DS, "query": q, "rawQuery": True,
-            "resultFormat": "time_series", "alias": "$tag_entity_id"}
+            "resultFormat": "time_series", "alias": alias}
+
+# Room reaction: how many viewers have a reaction score >= ROOM_THRESHOLD in
+# the same bucket (each viewer's max in the bucket). Several at once points to
+# something in the game; one alone may just be someone getting up.
+ROOM_THRESHOLD = 50
+def room_query():
+    inner = ('SELECT max("value") AS "m" FROM /.*/ WHERE "entity_id" =~ /^heart_rate_monitor_[0-9]+_reaction$/ '
+             'AND $timeFilter GROUP BY time($__interval), "entity_id"')
+    return (f'SELECT count("m") FROM ({inner}) WHERE "m" >= {ROOM_THRESHOLD} AND $timeFilter '
+            'GROUP BY time($__interval) fill(0)')
 
 RENAME = [
   {"id": "renameByRegex", "options": {"regex": "heart_rate_monitor_([0-9]+)_hrv_baseline", "renamePattern": "Viewer $1 baseline"}},
@@ -100,7 +110,30 @@ panels = [
         options={"legend": {"displayMode": "table", "placement": "right",
                      "calcs": ["lastNotNull", "min", "mean", "max"]},
                      "tooltip": {"mode": "multi", "sort": "desc"}}),
-  panel("timeseries", "Stress", 0, 15, 24, 8,
+  panel("timeseries", "Reaction", 0, 15, 24, 8,
+        [target(flux("reaction", fn="mean"))], unit="none", mn=0, mx=100, decimals=0,
+        thresholds=STRESS_STEPS,
+        custom=line(thresholdsStyle={"mode": "area"}, fillOpacity=0, spanNulls=25000), interval="10s",
+        overrides=[{"matcher": {"id": "byType", "options": "number"},
+                    "properties": [{"id": "color", "value": {"mode": "palette-classic"}}]}],
+        options={"legend": {"displayMode": "table", "placement": "right",
+                 "calcs": ["lastNotNull", "mean", "max"]},
+                 "tooltip": {"mode": "multi", "sort": "desc"}},
+        desc="0-100: heart rate above each viewer's own median of the last 20 min (+20 bpm = 100). "
+             "Shows moments; slow drift over the evening cancels out."),
+  panel("timeseries", "Room reaction", 0, 23, 24, 6,
+        [target(room_query(), alias="Viewers reacting")], unit="none", mn=0, decimals=0,
+        thresholds=[{"color": "transparent", "value": None}, {"color": "yellow", "value": 1},
+                    {"color": "orange", "value": 2}, {"color": "red", "value": 3}],
+        custom={"drawStyle": "bars", "fillOpacity": 80, "lineWidth": 1, "gradientMode": "scheme",
+                "barAlignment": 0, "showPoints": "never", "axisSoftMax": 3},
+        interval="1m",
+        options={"legend": {"showLegend": False}, "tooltip": {"mode": "single"}},
+        desc=f"Number of viewers with a reaction score of {ROOM_THRESHOLD} or more in the same minute. "
+             "2 or more at once usually means something happened in the game; one alone may be "
+             "someone getting up. On Dec 13 this flagged a GB touchdown, the Bills TD before half, "
+             "halftime and a big play with no score marker."),
+  panel("timeseries", "Stress", 0, 29, 24, 8,
         [target(flux("stress", fn="mean"))], unit="none", mn=0, mx=100, decimals=0,
         thresholds=STRESS_STEPS,
         custom=line(thresholdsStyle={"mode": "area"}, fillOpacity=0, spanNulls=25000), interval="10s",
@@ -109,7 +142,7 @@ panels = [
         options={"legend": {"displayMode": "table", "placement": "right",
                  "calcs": ["lastNotNull", "mean", "max"]},
                  "tooltip": {"mode": "multi", "sort": "desc"}}),
-  panel("timeseries", "HRV (RMSSD) and baseline", 0, 23, 16, 8,
+  panel("timeseries", "HRV (RMSSD) and baseline", 0, 37, 16, 8,
         [target(flux("hrv_rmssd"), "A"),
          target(flux("hrv_baseline", agg=False), "B")],
         unit="ms", decimals=1, custom=line(spanNulls=25000), interval="10s",
@@ -120,7 +153,7 @@ panels = [
         options={"legend": {"displayMode": "list", "placement": "bottom"},
                  "tooltip": {"mode": "multi", "sort": "desc"}},
         desc="Dashed = the baseline learned during calibration. Stress rises as RMSSD falls below it."),
-  panel("state-timeline", "Sensor on", 16, 23, 8, 8,
+  panel("state-timeline", "Sensor on", 16, 37, 8, 8,
         [target(flux("sensor_contact", fn="last", fill="previous"))], interval="1m",
         # Colour from thresholds (works for 1, 1.0 or a 0-1 average).
         thresholds=[{"color": "#3a3f47", "value": None}, {"color": "green", "value": 0.5}],

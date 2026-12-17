@@ -30,6 +30,7 @@
 #define MQTT_TOPIC_SPO2 "heartrate/" DEVICE_ID "/spo2"
 #define MQTT_TOPIC_STRESS "heartrate/" DEVICE_ID "/stress"
 #define MQTT_TOPIC_HRV "heartrate/" DEVICE_ID "/hrv"
+#define MQTT_TOPIC_REACTION "heartrate/" DEVICE_ID "/reaction"
 #define MQTT_TOPIC_STATUS "heartrate/" DEVICE_ID "/status"
 #define MQTT_TOPIC_CONTACT "heartrate/" DEVICE_ID "/contact"
 #define MQTT_TOPIC_RSSI "heartrate/" DEVICE_ID "/rssi"
