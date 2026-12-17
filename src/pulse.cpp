@@ -28,6 +28,23 @@ constexpr uint16_t RR_MAX_MS = 1500;      // 40 bpm
 constexpr float RR_MAX_DEVIATION = 0.3f;  // vs median of recent beats
 constexpr int MAX_CONSECUTIVE_REJECTS = 4;
 
+// Doubling check. A strong secondary (dicrotic) wave about halfway between
+// beats can be counted as a beat of its own, typically at slow resting rates
+// right after the history restarts, when the refractory period is only
+// 300 ms. The doubled rhythm is regular, so the quality gate passes and twice
+// the heart rate is published (seen on a viewer at ~66 bpm reading 137 right
+// after a calibration reset cleared the history).
+// Then the waveform repeats much better after two detected intervals (one
+// real heartbeat) than after one (systolic wave vs secondary wave).
+constexpr int DOUBLING_WINDOW = 300;      // samples compared (3 s)
+constexpr int DOUBLING_STEP = 2;          // every 2nd sample: ~3 Hz low-passed
+constexpr int DOUBLING_MAX_LAG = 150;     // real heartbeat <= 1.5 s (HR >= 40)
+constexpr int DOUBLING_MAX_MULT = 3;      // check 2 and 3 beats per heartbeat
+constexpr float DOUBLING_MIN_CORR = 0.6f; // repeats well after two intervals...
+constexpr float DOUBLING_MARGIN = 0.4f;   // ...and much worse after one
+constexpr int DOUBLING_CONFIRM = 2;       // consecutive checks before acting
+constexpr float DOUBLING_REFRACTORY = 0.75f;  // of the real interval, on restart
+
 constexpr int HR_WINDOW = 8;              // beats averaged for bpm
 constexpr uint32_t HR_STALE = 4 * PulseProcessor::FS;  // no beat for 4 s
 // Signal-quality gate: only report when the rhythm is believable.
@@ -56,6 +73,8 @@ void PulseProcessor::reset() {
   accepted_ = 0;
   outcomes_ = 0;
   outcomeCount_ = 0;
+  refractoryFloor_ = 0;
+  doublingResets_ = 0;
   markGap();
 }
 
@@ -68,6 +87,8 @@ void PulseProcessor::markGap() {
   haveLastBeat_ = false;
   lastAccepted_ = false;
   lastPeakIdx_ = n_;
+  waveCount_ = 0;
+  doubledStreak_ = 0;
 }
 
 float PulseProcessor::BandPass::process(float x) {
@@ -121,6 +142,8 @@ bool PulseProcessor::addSample(uint32_t red, uint32_t ir) {
   lpPos_ = (lpPos_ + 1) % SLOPE_SPAN;
   yPrev_ = y_;
   y_ = lp2_ - lpOld;
+  wave_[n_ & (WAVE_N - 1)] = lp2_;
+  if (waveCount_ < WAVE_N) waveCount_++;
 
   // --- SpO2 accumulation (same filter on both channels) ---
   const float acRed = bpRed_.process((float)red);
@@ -199,6 +222,7 @@ void PulseProcessor::onPulseEnd() {
   if (haveLastBeat_) {
     float refractory = REFRACTORY;
     if (rrCount_ >= 3) refractory = fmaxf(refractory, medianRecent(5) * REFRACTORY_FRAC * FS / 1000.0f);
+    else refractory = fmaxf(refractory, refractoryFloor_);
     if (t - lastBeatT_ < refractory) return;
   }
 
@@ -239,6 +263,8 @@ void PulseProcessor::onBeat(double t) {
   consecutiveRejects_ = 0;
   pushRr(rr);
   lastAcceptIdx_ = (uint32_t)t;
+  if (rrCount_ >= 3) refractoryFloor_ = 0;  // the median takes over
+  checkDoubling();
 
   // One ratio of ratios per clean beat interval. RMS of the band-passed
   // signal stands in for the AC amplitude; with the same filter and pulse
@@ -250,6 +276,60 @@ void PulseProcessor::onBeat(double t) {
     if (ratioCount_ < SPO2_N) ratioCount_++;
   }
   startSpo2Interval();
+}
+
+// Pearson correlation of the newest `len` waveform samples with the same span
+// `lag` samples earlier.
+float PulseProcessor::waveCorr(int lag, int len) const {
+  // float, not double: the ESP8266 has no FPU and the waveform is zero-mean.
+  float sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
+  int m = 0;
+  for (int i = 0; i < len; i += DOUBLING_STEP, m++) {
+    const float a = wave_[(n_ - i) & (WAVE_N - 1)];
+    const float b = wave_[(n_ - i - lag) & (WAVE_N - 1)];
+    sa += a; sb += b; saa += a * a; sbb += b * b; sab += a * b;
+  }
+  const float va = saa - sa * sa / m, vb = sbb - sb * sb / m;
+  if (va <= 0 || vb <= 0) return 0;
+  return (sab - sa * sb / m) / sqrtf(va * vb);
+}
+
+void PulseProcessor::checkDoubling() {
+  if (rrCount_ < DOUBLING_MAX_MULT + 1) return;
+  const int lag1 = (int)lroundf(medianRecent(5) * FS / 1000.0f);
+  if (waveCount_ <= DOUBLING_WINDOW + DOUBLING_MAX_LAG) {
+    doubledStreak_ = 0;
+    return;
+  }
+  const float c1 = waveCorr(lag1, DOUBLING_WINDOW);
+  // Two or three detected intervals together (their sum, which equals the
+  // real heartbeat even when the extra beats make them alternate long/short).
+  // Only while that is still a plausible heartbeat (<= 1.5 s).
+  bool doubled = false;
+  int lagK = 0;
+  uint32_t sum = 0;
+  for (int k = 1; k <= DOUBLING_MAX_MULT && !doubled; k++) {
+    sum += rr_[(rrHead_ + RR_N - k) % RR_N];
+    if (k < 2) continue;
+    lagK = (int)lroundf(sum * (float)FS / 1000.0f);
+    if (lagK > DOUBLING_MAX_LAG) break;
+    const float ck = waveCorr(lagK, DOUBLING_WINDOW);
+    doubled = ck >= DOUBLING_MIN_CORR && ck - c1 >= DOUBLING_MARGIN;
+  }
+  if (!doubled) {
+    doubledStreak_ = 0;
+    return;
+  }
+  if (++doubledStreak_ >= DOUBLING_CONFIRM) {
+    // Start the history over, and until it holds 3 intervals block peaks
+    // closer than 3/4 of the real heartbeat, so only one wave per beat counts.
+    doubledStreak_ = 0;
+    rrCount_ = 0;
+    consecutiveRejects_ = 0;
+    lastAccepted_ = false;
+    refractoryFloor_ = lagK * DOUBLING_REFRACTORY;
+    doublingResets_++;
+  }
 }
 
 void PulseProcessor::pushRr(uint16_t rr) {
@@ -281,6 +361,8 @@ void PulseProcessor::recordOutcome(bool accepted) {
 
 bool PulseProcessor::hasHeartRate() const {
   if (rrCount_ < QUALITY_MIN_RR || (n_ - lastAcceptIdx_) >= HR_STALE) return false;
+  // Looked doubled on the last check: hold off until it is confirmed or cleared.
+  if (doubledStreak_ > 0) return false;
 
   // Most recent beats must have passed validation...
   if (outcomeCount_ >= QUALITY_WINDOW) {

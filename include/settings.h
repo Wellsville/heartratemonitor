@@ -42,6 +42,16 @@
 // Off the skin this long = probably a different viewer: relearn baseline.
 #define BASELINE_RESET_AFTER 300000       // ms
 
+// ---- Reaction score --------------------------------------------------------
+// Heart rate above this viewer's own recent level: the median of the last
+// REACTION_WINDOW readings (one per HRV_PUBLISH_INTERVAL; 120 x 10 s = 20 min).
+// A rise of REACTION_FULL_RISE bpm = 100. Published once REACTION_MIN_SAMPLES
+// readings (3 min) are collected. Kept through short sensor-off breaks; reset
+// with the stress baseline.
+#define REACTION_WINDOW 120
+#define REACTION_MIN_SAMPLES 18
+#define REACTION_FULL_RISE 20.0f
+
 // ---- Publishing --------------------------------------------------------------
 #define HEARTRATE_PUBLISH_INTERVAL 1000   // ms
 // Heart rate is published only after the quality gate has passed this many

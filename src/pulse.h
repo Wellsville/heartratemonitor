@@ -11,6 +11,9 @@
 //   they feed heart rate and HRV.
 // - Only intervals from truly consecutive beats are paired for RMSSD, so
 //   gaps, rejected beats and data loss never produce fake variability.
+// - Checks that the detected rhythm is not double the real one (a strong
+//   secondary wave counted as a beat), by comparing how well the waveform
+//   repeats after one and after two detected intervals.
 // - SpO2 from the ratio of ratios R = (AC/DC red) / (AC/DC IR), measured
 //   over each accepted beat interval and median-filtered over recent beats.
 //
@@ -22,6 +25,7 @@ class PulseProcessor {
   static constexpr int RR_N = 160;          // R-R history (~2 min at rest)
   static constexpr int SPO2_N = 9;          // per-beat R values kept (median)
   static constexpr int SLOPE_SPAN = 8;      // samples for the slope estimate
+  static constexpr int WAVE_N = 512;        // waveform history (power of 2)
 
   PulseProcessor() { reset(); }
 
@@ -52,6 +56,9 @@ class PulseProcessor {
 
   uint16_t lastRr() const { return rrCount_ ? rr_[(rrHead_ + RR_N - 1) % RR_N] : 0; }
   int rrCount() const { return rrCount_; }
+  // Times the detector was found counting two beats per heartbeat and was
+  // restarted (logged; should stay at or near 0).
+  uint32_t doublingResets() const { return doublingResets_; }
   float filtered() const { return y_; }  // for plotting / tuning
 
  private:
@@ -61,6 +68,8 @@ class PulseProcessor {
   float medianRecent(int k) const;
   int successiveDiffs(double &sumSq) const;
   void recordOutcome(bool accepted);
+  void checkDoubling();
+  float waveCorr(int lag, int len) const;
 
   uint32_t n_;           // samples since reset
   uint32_t settleUntil_; // ignore beats until filter has settled
@@ -88,6 +97,13 @@ class PulseProcessor {
   uint32_t accepted_;     // total accepted intervals
   uint32_t outcomes_;     // bit history of recent beats, 1 = accepted
   int outcomeCount_;
+
+  // Doubling check: filtered waveform history and its result.
+  float wave_[WAVE_N];
+  int waveCount_;            // valid samples in wave_ since the last gap
+  int doubledStreak_;        // consecutive checks that looked doubled
+  float refractoryFloor_;    // samples; set after a doubling restart
+  uint32_t doublingResets_;
 
   // R-R history
   uint16_t rr_[RR_N];

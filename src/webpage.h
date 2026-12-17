@@ -15,7 +15,7 @@ main{max-width:560px;margin:0 auto;padding:16px}
 h1{font-size:20px;margin:0 0 2px}
 .sub{color:var(--dim);font-size:13px;margin-bottom:16px}
 .card{background:var(--card);border-radius:12px;padding:16px;margin-bottom:12px}
-.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px}
 .metric .v{font-size:34px;font-weight:600;font-variant-numeric:tabular-nums}
 .metric .l{color:var(--dim);font-size:13px}
 .metric .u{font-size:15px;color:var(--dim);font-weight:400}
@@ -37,6 +37,7 @@ button:disabled{opacity:.5;cursor:default}
 
 <div class="card grid">
  <div class="metric"><div class="l">Heart rate</div><div class="v"><span id="bpm">–</span> <span class="u">bpm</span></div></div>
+ <div class="metric"><div class="l">Reaction</div><div class="v" id="reaction">–</div></div>
  <div class="metric"><div class="l">Stress</div><div class="v" id="stress">–</div></div>
  <div class="metric"><div class="l">HRV</div><div class="v"><span id="hrv">–</span> <span class="u">ms</span></div></div>
 </div>
@@ -97,6 +98,7 @@ async function poll(){
   $('title').textContent=s.name||'Heart Rate Monitor';
   $('bpm').textContent=s.bpm??'–';
   $('hrv').textContent=s.hrv??'–';
+  const rc=$('reaction');rc.textContent=s.reaction??'–';rc.style.color=s.reaction==null?'':color(s.reaction);
   const st=$('stress');st.textContent=s.stress??'–';st.style.color=s.stress==null?'':color(s.stress);
   $('contact').textContent=s.contact?'Sensor on':'Sensor off';
   $('cdot').style.background=s.contact?'var(--ok)':'var(--dim)';

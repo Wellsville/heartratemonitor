@@ -16,6 +16,7 @@ Each device measures:
 
 - **Heart rate** (bpm), updated every second.
 - **HRV**: RMSSD over the last ~2 minutes of beats, updated every 10 s.
+- **Reaction** (0–100): how far heart rate is above that viewer's own level over the last 20 minutes (+20 bpm = 100), updated every 10 s. It shows moments: slow changes over the evening cancel out. No calibration needed; it starts after 3 minutes.
 - **Stress** (0–100): how far HRV has dropped below that viewer's own resting baseline. Resting HRV varies a lot between people, so each viewer is calibrated first: 5 minutes of sitting quietly. The baseline is saved on the device.
 
 Readings are only published when the signal is clean enough to trust. When the sensor is off or the signal is poor, charts show a gap instead of a wrong number.
@@ -79,7 +80,8 @@ To store history, set up Home Assistant's [InfluxDB integration](https://www.hom
 Import `grafana/heartrate-dashboard.json` and pick your InfluxDB data source. The queries are InfluxQL. The dashboard shows:
 
 - current heart rate, stress and HRV for every viewer;
-- heart rate, stress and HRV over time (HRV with each viewer's baseline);
+- heart rate, reaction, stress and HRV over time (HRV with each viewer's baseline);
+- **Room reaction**: how many viewers are reacting at the same minute. Two or more at once usually means something happened in the game;
 - when each sensor was on;
 - **Scores** (orange) and **Moments** (blue) markers across every chart.
 
@@ -105,7 +107,7 @@ ESPN data usually arrives 10–60 seconds after the play on TV, so score markers
 
 Open `http://hrmonitor1.local/` (`hrmonitor<N>`, from the number in `DEVICE_ID`) on a phone or computer on the same network. There is no login, so keep it on your home network. From there you can:
 
-- see live heart rate, stress, HRV and a 2-minute heart-rate graph;
+- see live heart rate, reaction, stress, HRV and a 2-minute heart-rate graph;
 - enter the **viewer's name**;
 - **Start calibration**. Sit still and relaxed for about 5 minutes, ideally before the game. The page shows progress, and pauses calibration if the signal is too noisy.
 - **Mark moment**, with optional text such as "missed FG". This adds a blue marker to the Grafana charts.
@@ -117,16 +119,19 @@ The device recalibrates on its own if the sensor is off for more than 5 minutes,
 
 - This is a hobby project, not a medical device. The stress score only measures HRV relative to a resting baseline; it doesn't diagnose anything.
 - Movement and changing finger pressure disturb the signal. Readings are best when the hand is resting.
-- HRV changes over minutes, so stress responds over 1–2 minutes. Heart rate is the faster signal for in-the-moment reactions.
+- HRV changes over minutes, so stress responds over 1–2 minutes. Heart rate, and the reaction score built on it, is the faster signal for in-the-moment reactions.
+- Stress compares with a baseline taken once, so it also reflects how the whole evening differs from calibration time. In a real game, one viewer calibrated around kickoff and then read 50–75% all game, while another read near 0. Reaction is the better signal for "who reacted to that play".
 - SpO2 is a rough estimate: the conversion from the red/IR ratio isn't calibrated for this sensor. To calibrate it, compare against a clip-on oximeter and adjust `SPO2_A`/`SPO2_B` in `include/settings.h`.
 
 ## Development
 
-Host-side tests for the beat detector (on a synthetic pulse signal) and the stress logic:
+Host-side tests for the beat detector (on a synthetic pulse signal), the stress logic and the reaction score:
 
 ```bash
 g++ -O2 -std=c++17 -Isrc test/test_pulse.cpp src/pulse.cpp -o /tmp/test_pulse && /tmp/test_pulse 20 1000
+g++ -O2 -std=c++17 -Isrc test/test_pulse.cpp src/pulse.cpp -o /tmp/test_pulse && /tmp/test_pulse 20 400 0.45 0.9  # strong secondary wave
 g++ -O2 -std=c++17 -Isrc test/test_stress.cpp -o /tmp/test_stress && /tmp/test_stress
+g++ -O2 -std=c++17 -Isrc test/test_reaction.cpp -o /tmp/test_reaction && /tmp/test_reaction
 ```
 
 Design notes covering signal processing, quality checks, calibration, MQTT topics and the Grafana queries are in [CLAUDE.md](CLAUDE.md).
