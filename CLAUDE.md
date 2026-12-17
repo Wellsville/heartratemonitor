@@ -19,6 +19,7 @@ Real-time heart rate monitoring using a Wemos D1 Mini and a MAX30102 sensor stra
 
 - Common purple MAX30102 boards pull SDA/SCL up to 1.8 V, which is marginal for the ESP8266. If the sensor isn't found, move the board's pull-up jumper to 3.3 V, or add 4.7 kΩ pull-ups from SDA/SCL to 3V3.
 - I2C runs at 100 kHz (`I2C_CLOCK` in `include/settings.h`), so a cable of up to about 1 m to the hand is fine. Use 4-core cable.
+- Optional accelerometer: a GY-521 (MPU-6050) on the same four wires at the hand end, strapped to the back of the finger or hand. See [docs/motion-sensor.md](docs/motion-sensor.md) for the wiring sketch. Not fitted to any monitor yet (Dec 2026).
 
 ### Placement
 
@@ -51,6 +52,8 @@ Topics are under `heartrate/<DEVICE_ID>/`:
 | `hrv`     | RMSSD in ms (~2 min window)  | 10 s               |
 | `stress`  | 0–100, RMSSD drop vs this viewer's baseline | 10 s (after calibration) |
 | `reaction` | 0–100, heart rate above this viewer's 20‑min median (+20 bpm = 100) | 10 s (after 3 min) |
+| `motion`  | hand motion in milli-g, RMS over 1 s (only with an accelerometer) | 10 s |
+| `moving`  | `ON`/`OFF`: motion above `MOTION_THRESHOLD_MG` in the last 10 s (only with an accelerometer) | 10 s + at once when it turns on |
 | `baseline` | baseline RMSSD in ms, retained (empty while calibrating) | on change |
 | `calibration` | baseline progress %, retained | 10 s while calibrating |
 | `viewer`  | viewer name set on the web page ("Viewer N" if unset), retained | on change / connect |
@@ -62,7 +65,7 @@ Topics are under `heartrate/<DEVICE_ID>/`:
 | `rssi`    | WiFi dBm                     | 60 s               |
 | `status`  | `online`/`offline` (LWT), retained | on connect   |
 
-`MQTT_TOPIC_REACTION` has a default in `main.cpp`, so older `config.h` files work unchanged. Nothing is published while the sensor is off the skin. bpm, hrv, stress, reaction and contact are discovered with `force_update`, so HA (and InfluxDB) records every reading, not only changes. HA entities expire, so history shows gaps instead of zeros. Devices appear in HA automatically through MQTT discovery.
+`MQTT_TOPIC_REACTION`, `MQTT_TOPIC_MOTION` and `MQTT_TOPIC_MOVING` have defaults in `main.cpp`, so older `config.h` files work unchanged. Motion and Moving are announced to HA only by boards with an accelerometer (others publish an empty config, which removes them). Nothing is published while the sensor is off the skin. bpm, hrv, stress, reaction and contact are discovered with `force_update`, so HA (and InfluxDB) records every reading, not only changes. HA entities expire, so history shows gaps instead of zeros. Devices appear in HA automatically through MQTT discovery.
 
 ## Commands
 
@@ -83,6 +86,7 @@ g++ -O2 -std=c++17 -Isrc test/test_pulse.cpp src/pulse.cpp -o /tmp/test_pulse &&
 /tmp/test_pulse 20 400 0.45 0.9   # strong secondary wave at ~67 bpm: must not read double
 g++ -O2 -std=c++17 -Isrc test/test_stress.cpp -o /tmp/test_stress && /tmp/test_stress
 g++ -O2 -std=c++17 -Isrc test/test_reaction.cpp -o /tmp/test_reaction && /tmp/test_reaction
+g++ -O2 -std=c++17 -Isrc test/test_motion.cpp -o /tmp/test_motion && /tmp/test_motion
 
 # Watch the device's MQTT traffic (mosquitto_sub exits cleanly with -W; don't wrap it in `timeout`)
 mosquitto_sub -h <broker> -u <user> -P <pass> -t 'heartrate/heartratemonitor-1/#' -v -W 15
@@ -103,7 +107,10 @@ heartratemonitor/
 │   ├── pulse.h/.cpp       # filtering, beat detection, R-R validation, quality gate, HR, RMSSD, SpO2
 │   ├── stress.h           # per-viewer HRV baseline and stress score
 │   ├── reaction.h         # heart rate vs the viewer's rolling 20-min median
+│   ├── motion.h           # hand motion from the optional accelerometer
 │   └── webpage.h          # web interface (HTML/JS in PROGMEM)
+├── docs/
+│   └── motion-sensor.md   # optional accelerometer: parts, wiring sketch, mounting, tuning
 ├── homeassistant/
 │   └── game-events-automation.yaml  # Team Tracker scores (Bills, Sabres) -> heartrate/events (paste into HA)
 ├── grafana/
@@ -112,7 +119,8 @@ heartratemonitor/
 └── test/
     ├── test_pulse.cpp     # host-side test with synthetic PPG
     ├── test_stress.cpp    # host-side test of the baseline/stress logic
-    └── test_reaction.cpp  # host-side test of the reaction score
+    ├── test_reaction.cpp  # host-side test of the reaction score
+    └── test_motion.cpp    # host-side test of the motion detector
 ```
 
 ### Design notes
@@ -126,6 +134,7 @@ heartratemonitor/
 - Quality gate (`hasHeartRate`): at least 6 accepted intervals, at least 7 of the last 10 beats accepted, and spread (MAD) of the last 8 intervals within 10% of the median. Nothing is published otherwise. Heart rate is published only after the gate passes 3 checks in a row (`HR_STABLE_CHECKS`).
 - Stress is per viewer. After the sensor goes on, and once 60 beats are buffered, 30 RMSSD readings (5 min) are taken; their median becomes the baseline. A reading counts only if at least 80% of the RMSSD window is clean consecutive beats (`BASELINE_MIN_QUALITY`); otherwise calibration pauses, because missed or extra beats inflate RMSSD. Stress = drop below baseline, with a 65% drop = 100. The finished baseline is saved in flash (EEPROM bytes 40–44, after the viewer name) and restored at boot, so restarts, power cuts and OTA updates keep it; every reset clears the saved copy too. The baseline resets after 5 min off the skin, or from the HA button or web page (which also clears the beat history, so calibration uses only beats after the press; heart rate pauses ~10 s). Stress responds over 1–2 min; heart rate is the faster "moment" signal.
 - Reaction (`reaction.h`): mean of the published heart rates over each 10 s interval (needs > 5 of them), compared with the median of the last 120 such readings (20 min); +20 bpm = 100. It is published after 18 readings (3 min). Unlike stress, it needs no calibration and follows slow drift over the evening, so it shows moments. On Dec 13 the stress score mostly reflected when each viewer calibrated: one sat at 50–75% all game, another near 0. History is kept through short sensor-off breaks and cleared with the baseline (reset button, or `BASELINE_RESET_AFTER` off the skin). Replayed on the Dec 13 per-second data, each viewer averaged ~10 and was ≥ 50 only 5–8% of the time. Peaks matched a GB touchdown (2 viewers within 4 min) and the game-winning drive. But the largest peaks were at halftime, when everyone got up: heart rate also rises with standing and moving, so not every peak is the game. Peaks shared by several viewers at once are the best sign of a game moment.
+- Motion (`motion.h`, optional MPU-6050 at 0x68/0x69 on the same bus): found at each sensor setup by WHO_AM_I (0x68, 0x70, 0x71, 0x73), set to accelerometer only, ±2 g, ~21 Hz low-pass, read every 20 ms (`MOTION_SAMPLE_RATE`). Each axis is low-passed with a ~1 s time constant to follow gravity as the hand tilts; the RMS of what remains over each 1 s window is the activity in mg. Moving = above 30 mg (`MOTION_THRESHOLD_MG`) within the last 10 s (`MOTION_HOLD_MS`). In simulation a resting hand reads ~7 mg, a slow 30° tilt over 30 s ~19 mg, fidgeting ~40, waving 300+. These thresholds are guesses until the hardware is in. 20 failed reads in a row turn motion off until the next sensor setup. Not yet used to filter reaction or beats: first see real data.
 - Placement: a fingertip held by a velcro strap with constant pressure works (matched a watch at 74–77 bpm). The wrist does not work with this red/IR sensor: pulse was about 3% of the signal.
 - SpO2: the Maxim reference algorithm (`spo2_algorithm.h`) was dropped; it was unreliable. Instead red and IR go through the same band-pass + slope filter, and for each accepted beat interval R = (RMS red slope / DC red) / (RMS IR slope / DC IR). The slope suppresses breathing drift, which otherwise pulls R toward 1. SpO2 = `SPO2_A` − `SPO2_B`·R (default 110 − 25R, a generic line, not calibrated) from the median R of the last 9 beats, only while the heart-rate quality gate passes. On a fingertip at rest R was ~0.44–0.53 (median ~0.50), reading 97–98% while a watch showed 97%; one reference point can only check the offset, not the slope. R is shown on the web page and serial log; to calibrate, compare with a clip-on oximeter and refit `SPO2_A`/`SPO2_B` in `settings.h`.
 - For HRV, R-R intervals are rejected if they are outside 300–1500 ms or more than 30% from the recent median. RMSSD only pairs consecutive accepted beats, and drops successive differences above 20%.
@@ -149,6 +158,7 @@ heartratemonitor/
 - Time-series panels set a minimum interval matching the publish rate (heart rate 2 s, stress/HRV 10 s, contact 1 m). Finer buckets are mostly empty and the line breaks into invisible dots.
 - Game events: every device publishes a retained discovery config for one shared sensor, `sensor.game_events` (entity_id tag `game_events`, field `state`). The dashboard has two annotation queries on it: "Scores" (state starts with 🏈, 🏒 or 🏆, from the HA automation using the Team Tracker HACS integration; teams: Bills `sensor.nfl_buffalo_bills`, Sabres `sensor.nhl_buffalo_sabres`) and "Moments" (everything else). ESPN data behind Team Tracker lags TV by roughly 10–60 s, so score markers land after the reaction.
 - The "Reaction" time series uses the same 10 s minimum interval and colour bands as Stress.
+- "Moving" is a state timeline under Room reaction (orange = hand moving), from `heart_rate_monitor_N_moving`; empty for boards without an accelerometer.
 - "Room reaction" counts viewers whose reaction is ≥ 50 (`ROOM_THRESHOLD` in the generator) in the same 1-minute bucket, as coloured bars (1 yellow, 2 orange, 3+ red). It is one InfluxQL subquery: each viewer's max per bucket, then `count` where ≥ 50, `fill(0)`. All reaction sensors share the `%` measurement, so the result is one series. On the Dec 13 replay, 2+ viewers at once flagged the 9:30 GB TD, the Bills TD before half, halftime, and a 10:55 big play with no score marker; it missed the final drive, which only one viewer reacted to.
 - The "now" panels query only the last minute, so a viewer with the sensor off shows "No data" instead of a stale value.
 

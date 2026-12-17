@@ -21,6 +21,7 @@
 
 #include "MAX30105.h"
 #include "config.h"
+#include "motion.h"
 #include "pulse.h"
 #include "reaction.h"
 #include "stress.h"
@@ -29,6 +30,12 @@
 // Added after the first release: existing config.h files don't define it.
 #ifndef MQTT_TOPIC_REACTION
 #define MQTT_TOPIC_REACTION "heartrate/" DEVICE_ID "/reaction"
+#endif
+#ifndef MQTT_TOPIC_MOTION
+#define MQTT_TOPIC_MOTION "heartrate/" DEVICE_ID "/motion"
+#endif
+#ifndef MQTT_TOPIC_MOVING
+#define MQTT_TOPIC_MOVING "heartrate/" DEVICE_ID "/moving"
 #endif
 
 namespace {
@@ -47,10 +54,22 @@ constexpr int CONTACT_ON_SAMPLES = 50;    // 0.5 s above threshold
 constexpr int CONTACT_OFF_SAMPLES = 30;   // 0.3 s below threshold
 constexpr unsigned long SENSOR_STALL_MS = 1000;  // no samples this long: re-init
 
+// MPU-6050 accelerometer (optional, same bus). AD0 low = 0x68, high = 0x69.
+constexpr uint8_t MPU_ADDRS[] = {0x68, 0x69};
+constexpr uint8_t MPU_WHO_AM_I = 0x75;
+constexpr uint8_t MPU_PWR_MGMT_1 = 0x6B;
+constexpr uint8_t MPU_PWR_MGMT_2 = 0x6C;
+constexpr uint8_t MPU_CONFIG = 0x1A;
+constexpr uint8_t MPU_ACCEL_CONFIG = 0x1C;
+constexpr uint8_t MPU_ACCEL_XOUT_H = 0x3B;
+constexpr float MPU_LSB_PER_G = 16384.0f;  // +-2 g range
+constexpr int MOTION_MAX_FAILS = 20;       // consecutive read errors: give up until re-init
+
 MAX30105 sensor;
 PulseProcessor pulse;
 StressBaseline baseline(BASELINE_SAMPLES, STRESS_FULL_DROP);
 HrReaction reaction(REACTION_WINDOW, REACTION_MIN_SAMPLES, REACTION_FULL_RISE);
+MotionDetector motion(MOTION_SAMPLE_RATE, MOTION_THRESHOLD_MG, MOTION_HOLD_MS);
 WiFiClient wifiClient;
 PubSubClient mqtt(wifiClient);
 ESP8266WebServer web(80);
@@ -78,6 +97,12 @@ bool calibrationPaused = false;  // last calibration reading rejected (noisy)
 float hrSum = 0;                 // published heart rates since the last reaction reading
 int hrReadings = 0;
 int lastReaction = -1;           // last reaction score published (-1 = none)
+bool motionOk = false;           // accelerometer found and answering
+uint8_t mpuAddr = 0;
+int motionFails = 0;
+unsigned long lastMotionRead = 0;
+int motionDiscovered = -1;       // motionOk as last announced to HA (-1 = not yet)
+bool movingPublished = false;    // last "moving" state sent
 
 unsigned long lastSensorRetry = 0;
 unsigned long lastSampleAt = 0;  // millis() of the last FIFO sample
@@ -188,6 +213,70 @@ void recoverI2C() {
   }
 }
 
+// --- Optional accelerometer (MPU-6050 / GY-521) ---------------------------
+
+bool mpuWrite(uint8_t reg, uint8_t v) {
+  Wire.beginTransmission(mpuAddr);
+  Wire.write(reg);
+  Wire.write(v);
+  return Wire.endTransmission() == 0;
+}
+
+int mpuRead8(uint8_t addr, uint8_t reg) {
+  Wire.beginTransmission(addr);
+  Wire.write(reg);
+  if (Wire.endTransmission(false) != 0) return -1;
+  if (Wire.requestFrom(addr, (uint8_t)1) != 1) return -1;
+  return Wire.read();
+}
+
+// Looks for an MPU-6050 (or a register-compatible MPU-6500/9250) and sets it
+// up for accelerometer-only readings. Without one, motion features stay off
+// and nothing about them is published.
+void setupMotion() {
+  motionOk = false;
+  for (uint8_t a : MPU_ADDRS) {
+    const int id = mpuRead8(a, MPU_WHO_AM_I);
+    if (id == 0x68 || id == 0x70 || id == 0x71 || id == 0x73) {
+      mpuAddr = a;
+      // Wake up, ~21 Hz low-pass (less noise), +-2 g, gyros off.
+      motionOk = mpuWrite(MPU_PWR_MGMT_1, 0x00) && mpuWrite(MPU_CONFIG, 0x04) &&
+                 mpuWrite(MPU_ACCEL_CONFIG, 0x00) && mpuWrite(MPU_PWR_MGMT_2, 0x07);
+      Serial.printf("Accelerometer at 0x%02X (id 0x%02X): %s\n", a, id, motionOk ? "ready" : "setup failed");
+      break;
+    }
+  }
+  if (!motionOk) Serial.println("No accelerometer (optional): motion detection off.");
+  motion.reset();
+  motionFails = 0;
+}
+
+// Reads one accelerometer sample every 1/MOTION_SAMPLE_RATE s (6 bytes,
+// ~0.7 ms at 100 kHz).
+void serviceMotion() {
+  if (!motionOk || otaActive) return;
+  const unsigned long now = millis();
+  if (now - lastMotionRead < 1000UL / MOTION_SAMPLE_RATE) return;
+  lastMotionRead = now;
+  Wire.beginTransmission(mpuAddr);
+  Wire.write(MPU_ACCEL_XOUT_H);
+  bool ok = Wire.endTransmission(false) == 0 && Wire.requestFrom(mpuAddr, (uint8_t)6) == 6;
+  if (!ok) {
+    if (++motionFails >= MOTION_MAX_FAILS) {
+      motionOk = false;
+      Serial.println("Accelerometer stopped answering: motion detection off until the next sensor setup.");
+    }
+    return;
+  }
+  motionFails = 0;
+  int16_t v[3];
+  for (int16_t &a : v) {
+    const uint8_t hi = Wire.read(), lo = Wire.read();
+    a = (int16_t)((hi << 8) | lo);
+  }
+  motion.addSample(v[0] / MPU_LSB_PER_G, v[1] / MPU_LSB_PER_G, v[2] / MPU_LSB_PER_G, now);
+}
+
 bool setupSensor() {
   recoverI2C();
   // The first transaction after a bus recovery can fail even though the
@@ -226,6 +315,7 @@ bool setupSensor() {
   sensor.clearFIFO();
   lastSampleAt = millis();
   Serial.println("MAX30102 ready.");
+  setupMotion();
   return true;
 }
 
@@ -347,6 +437,23 @@ void publishDiscovery(const char *component, const char *key, const char *name,
   }
 }
 
+// Motion entities exist only on boards with an accelerometer; an empty
+// retained config removes them from HA if the accelerometer goes away.
+void publishMotionDiscovery() {
+  if (motionOk) {
+    publishDiscovery("sensor", "motion", "Motion", MQTT_TOPIC_MOTION,
+                     "\"unit_of_meas\":\"mg\",\"stat_cla\":\"measurement\","
+                     "\"ic\":\"mdi:hand-wave\",\"exp_aft\":30,\"frc_upd\":true");
+    publishDiscovery("binary_sensor", "moving", "Moving", MQTT_TOPIC_MOVING,
+                     "\"pl_on\":\"ON\",\"pl_off\":\"OFF\",\"dev_cla\":\"moving\","
+                     "\"exp_aft\":30,\"frc_upd\":true");
+  } else {
+    mqtt.publish(HA_DISCOVERY_PREFIX "/sensor/" DEVICE_ID "/motion/config", "", true);
+    mqtt.publish(HA_DISCOVERY_PREFIX "/binary_sensor/" DEVICE_ID "/moving/config", "", true);
+  }
+  motionDiscovered = motionOk;
+}
+
 void publishAllDiscovery() {
   // expire_after makes HA show "unavailable" (a gap in history) when values
   // stop arriving, e.g. the sensor is off the finger. force_update makes HA
@@ -364,6 +471,7 @@ void publishAllDiscovery() {
   publishDiscovery("sensor", "reaction", "Reaction", MQTT_TOPIC_REACTION,
                    "\"unit_of_meas\":\"%\",\"stat_cla\":\"measurement\","
                    "\"ic\":\"mdi:flash-alert\",\"exp_aft\":30,\"frc_upd\":true");
+  publishMotionDiscovery();
   publishDiscovery("sensor", "baseline", "HRV Baseline", MQTT_TOPIC_BASELINE,
                    "\"unit_of_meas\":\"ms\",\"ic\":\"mdi:heart-cog\",\"ent_cat\":\"diagnostic\"");
   publishDiscovery("sensor", "calibration", "Baseline Calibration", MQTT_TOPIC_CALIBRATION,
@@ -542,6 +650,10 @@ void handleStatus() {
   j += hrv && baseline.ready() ? String(baseline.stress(r)) : String(F("null"));
   j += F(",\"reaction\":");
   j += contact && lastReaction >= 0 ? String(lastReaction) : String(F("null"));
+  j += F(",\"motion\":");
+  j += contact && motionOk && motion.ready() ? String(lroundf(motion.activity())) : String(F("null"));
+  j += F(",\"moving\":");
+  j += contact && motionOk && motion.ready() ? (motion.moving(millis()) ? F("true") : F("false")) : F("null");
   j += F(",\"quality\":");
   j += hrv ? String(lroundf(100 * pulse.hrvQuality())) : String(F("null"));
 #if ENABLE_SPO2
@@ -632,6 +744,8 @@ void serviceNetwork() {
 
   if (mqtt.connected()) {
     mqtt.loop();
+    // Accelerometer found or lost after connecting (sensor re-init).
+    if (motionDiscovered != (int)motionOk) publishMotionDiscovery();
     return;
   }
   const unsigned long now = millis();
@@ -674,6 +788,13 @@ void publishReadings() {
 
   // Sensor off: publish nothing. HA expires the values (exp_aft), so
   // history and InfluxDB show a gap instead of misleading zeros.
+  // Movement starting is published at once, so it lines up with the moment.
+  if (contact && motionOk && motion.ready() && mqtt.connected() && !movingPublished &&
+      motion.moving(now)) {
+    movingPublished = true;
+    mqtt.publish(MQTT_TOPIC_MOVING, "ON");
+  }
+
   if (now - lastHrPublish >= HEARTRATE_PUBLISH_INTERVAL) {
     lastHrPublish = now;
     // A single passing check can be a lucky noisy window: require a streak.
@@ -706,6 +827,9 @@ void publishReadings() {
       }
     }
     if (lastReaction >= 0) Serial.printf("reaction=%d ", lastReaction);
+    if (motionOk && motion.ready()) {
+      Serial.printf("motion=%.0fmg%s ", motion.activity(), motion.moving(now) ? " (moving)" : "");
+    }
 #if ENABLE_SPO2
     if (contact && pulse.spo2Ratio() > 0) {
       float spo2;
@@ -733,6 +857,13 @@ void publishReadings() {
     }
     hrSum = 0;
     hrReadings = 0;
+
+    // Hand motion, every 10 s while the sensor is on (like the other readings).
+    if (contact && motionOk && motion.ready() && mqtt.connected()) {
+      publishFloat(MQTT_TOPIC_MOTION, motion.activity(), 0);
+      movingPublished = motion.moving(now);
+      mqtt.publish(MQTT_TOPIC_MOVING, movingPublished ? "ON" : "OFF");
+    }
     if (contact && pulse.hasHrv()) {
       const float r = pulse.rmssd();
       // Calibrate only once the RMSSD window holds enough beats to be stable,
@@ -834,6 +965,7 @@ void loop() {
     sensorOk = setupSensor();
   }
 
+  serviceMotion();
   serviceNetwork();
   serviceSensor();  // drain again in case the network step took a while
   publishReadings();

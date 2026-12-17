@@ -52,6 +52,17 @@
 #define REACTION_MIN_SAMPLES 18
 #define REACTION_FULL_RISE 20.0f
 
+// ---- Hand motion (optional accelerometer) ---------------------------------
+// An MPU-6050 (GY-521 board) on the same I2C wires, strapped next to the pulse
+// sensor, is detected at startup; without one these settings do nothing.
+// Activity = RMS of hand motion over each second, in milli-g (resting hand
+// ~5-10 mg). "Moving" = activity above MOTION_THRESHOLD_MG within the last
+// MOTION_HOLD_MS. First guesses: tune from the serial log ("motion=") once the
+// hardware is in.
+#define MOTION_SAMPLE_RATE 50             // Hz
+#define MOTION_THRESHOLD_MG 30.0f
+#define MOTION_HOLD_MS 10000
+
 // ---- Publishing --------------------------------------------------------------
 #define HEARTRATE_PUBLISH_INTERVAL 1000   // ms
 // Heart rate is published only after the quality gate has passed this many

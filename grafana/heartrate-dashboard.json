@@ -1868,6 +1868,312 @@
     },
     {
       "id": 7,
+      "type": "state-timeline",
+      "title": "Moving",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "${ds}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 24,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${ds}"
+          },
+          "query": "SELECT max(\"value\") FROM /.*/ WHERE \"entity_id\" =~ /^heart_rate_monitor_[0-9]+_moving$/ AND $timeFilter GROUP BY time($__interval), \"entity_id\" fill(null)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "$tag_entity_id"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "\u2013",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.5
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "fillOpacity": 80,
+            "lineWidth": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byType",
+              "options": "number"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "range",
+                    "options": {
+                      "from": 0.5,
+                      "to": 1,
+                      "result": {
+                        "text": "Moving"
+                      }
+                    }
+                  },
+                  {
+                    "type": "range",
+                    "options": {
+                      "from": 0,
+                      "to": 0.4999,
+                      "result": {
+                        "text": "Still"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 1"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name1}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 1 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name1} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 2"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name2}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 2 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name2} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 3"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name3}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 3 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name3} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 4"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name4}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 4 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name4} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 5"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name5}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 5 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name5} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 6"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name6}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 6 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name6} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 7"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name7}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 7 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name7} baseline"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 8"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name8}"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Viewer 8 baseline"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "${name8} baseline"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showValue": "never",
+        "mergeValues": true,
+        "rowHeight": 0.8,
+        "legend": {
+          "showLegend": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "heart_rate_monitor_([0-9]+)_hrv_baseline",
+            "renamePattern": "Viewer $1 baseline"
+          }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "heart_rate_monitor_([0-9]+)_.*",
+            "renamePattern": "Viewer $1"
+          }
+        }
+      ],
+      "description": "Orange = the viewer's hand moved (accelerometer, boards that have one). A reaction peak while moving is likely standing up or walking, not the game.",
+      "interval": "10s"
+    },
+    {
+      "id": 8,
       "type": "timeseries",
       "title": "Stress",
       "datasource": {
@@ -1876,7 +2182,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 29,
+        "y": 34,
         "w": 24,
         "h": 8
       },
@@ -2179,7 +2485,7 @@
       "interval": "10s"
     },
     {
-      "id": 8,
+      "id": 9,
       "type": "timeseries",
       "title": "HRV (RMSSD) and baseline",
       "datasource": {
@@ -2188,7 +2494,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 37,
+        "y": 42,
         "w": 16,
         "h": 8
       },
@@ -2493,7 +2799,7 @@
       "interval": "10s"
     },
     {
-      "id": 9,
+      "id": 10,
       "type": "state-timeline",
       "title": "Sensor on",
       "datasource": {
@@ -2502,7 +2808,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 37,
+        "y": 42,
         "w": 8,
         "h": 8
       },

@@ -29,6 +29,7 @@ Readings are only published when the signal is clean enough to trust. When the s
 | [MAX30102 pulse sensor](https://www.amazon.com/dp/B0FLCWSFBK) | red/IR optical sensor |
 | 4-core cable, up to ~1 m | sensor to board |
 | Velcro strap | holds the sensor on the fingertip |
+| GY-521 (MPU-6050) accelerometer, optional | tells when the viewer's hand is moving: [wiring and setup](docs/motion-sensor.md) |
 
 ### Wiring
 
@@ -125,13 +126,14 @@ The device recalibrates on its own if the sensor is off for more than 5 minutes,
 
 ## Development
 
-Host-side tests for the beat detector (on a synthetic pulse signal), the stress logic and the reaction score:
+Host-side tests for the beat detector (on a synthetic pulse signal), the stress logic, the reaction score and the motion detector:
 
 ```bash
 g++ -O2 -std=c++17 -Isrc test/test_pulse.cpp src/pulse.cpp -o /tmp/test_pulse && /tmp/test_pulse 20 1000
 g++ -O2 -std=c++17 -Isrc test/test_pulse.cpp src/pulse.cpp -o /tmp/test_pulse && /tmp/test_pulse 20 400 0.45 0.9  # strong secondary wave
 g++ -O2 -std=c++17 -Isrc test/test_stress.cpp -o /tmp/test_stress && /tmp/test_stress
 g++ -O2 -std=c++17 -Isrc test/test_reaction.cpp -o /tmp/test_reaction && /tmp/test_reaction
+g++ -O2 -std=c++17 -Isrc test/test_motion.cpp -o /tmp/test_motion && /tmp/test_motion
 ```
 
 Design notes covering signal processing, quality checks, calibration, MQTT topics and the Grafana queries are in [CLAUDE.md](CLAUDE.md).
