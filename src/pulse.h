@@ -25,6 +25,7 @@ class PulseProcessor {
   static constexpr int RR_N = 160;          // R-R history (~2 min at rest)
   static constexpr int SPO2_N = 9;          // per-beat R values kept (median)
   static constexpr int SLOPE_SPAN = 8;      // samples for the slope estimate
+  static constexpr int BLANK_DROP_MS = 2000;
   static constexpr int WAVE_N = 512;        // waveform history (power of 2)
 
   PulseProcessor() { reset(); }
@@ -35,6 +36,11 @@ class PulseProcessor {
   // Samples were lost (FIFO overflow, long stall). Keeps R-R history but
   // restarts the filter and never pairs an interval across the gap.
   void markGap();
+
+  // Call instead of addSample() while hand motion makes the signal unusable.
+  // Drops the beats of the last BLANK_DROP_MS (motion is noticed ~1 s late).
+  // Older intervals stay for HRV, but heart rate needs fresh beats afterwards.
+  void blankSample();
 
   // Feed one sample. Returns true if a new R-R interval was accepted.
   bool addSample(uint32_t red, uint32_t ir);
@@ -57,10 +63,10 @@ class PulseProcessor {
   uint16_t lastRr() const { return rrCount_ ? rr_[(rrHead_ + RR_N - 1) % RR_N] : 0; }
   int rrCount() const { return rrCount_; }
   // Times the detector was found counting two beats per heartbeat and was
-  // restarted (logged; should stay at or near 0).
+  // restarted, since power-up (should stay at or near 0).
   uint32_t doublingResets() const { return doublingResets_; }
   // Times the detector was found counting every other heartbeat (half the
-  // heart rate) and was restarted (logged; should stay at or near 0).
+  // heart rate) and was restarted, since power-up (should stay at or near 0).
   uint32_t halvingResets() const { return halvingResets_; }
   float filtered() const { return y_; }  // for plotting / tuning
 
@@ -107,14 +113,16 @@ class PulseProcessor {
   int waveCount_;            // valid samples in wave_ since the last gap
   int doubledStreak_;        // consecutive checks that looked doubled
   float refractoryFloor_;    // samples; set after a doubling restart
-  uint32_t doublingResets_;
+  uint32_t doublingResets_ = 0;   // kept by reset()
   int halvedStreak_;         // consecutive checks that looked halved
-  uint32_t halvingResets_;
+  uint32_t halvingResets_ = 0;
 
   // R-R history
   uint16_t rr_[RR_N];
   bool paired_[RR_N];    // true if rr_[i] directly follows the previous entry
   int rrHead_, rrCount_;
+  int freshCount_;       // newest entries measured since the last blanking
+  bool blanked_;
 
   // SpO2: identical band-pass on red and IR, so the AC ratio isn't skewed by
   // the filter. Sums of squares are accumulated between accepted beats.

@@ -62,6 +62,11 @@
 #define MOTION_SAMPLE_RATE 50             // Hz
 #define MOTION_THRESHOLD_MG 30.0f
 #define MOTION_HOLD_MS 10000
+// Hard motion (clapping, waving): above MOTION_HARD_MG, hand movements get
+// counted as heartbeats, so beats are ignored until MOTION_HARD_HOLD_MS after
+// the last such second. Heart rate, reaction, HRV and stress pause meanwhile.
+#define MOTION_HARD_MG 200.0f
+#define MOTION_HARD_HOLD_MS 2000
 
 // ---- Publishing --------------------------------------------------------------
 #define HEARTRATE_PUBLISH_INTERVAL 1000   // ms

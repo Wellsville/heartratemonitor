@@ -80,7 +80,7 @@ constexpr int SPO2_MIN_BEATS = 5;         // per-beat ratios needed
 
 void PulseProcessor::reset() {
   n_ = 0;
-  rrHead_ = rrCount_ = 0;
+  rrHead_ = rrCount_ = freshCount_ = 0;
   ratioHead_ = ratioCount_ = 0;
   lastAcceptIdx_ = 0;
   consecutiveRejects_ = 0;
@@ -88,8 +88,7 @@ void PulseProcessor::reset() {
   outcomes_ = 0;
   outcomeCount_ = 0;
   refractoryFloor_ = 0;
-  doublingResets_ = 0;
-  halvingResets_ = 0;
+  blanked_ = false;
   markGap();
 }
 
@@ -105,6 +104,25 @@ void PulseProcessor::markGap() {
   waveCount_ = 0;
   doubledStreak_ = 0;
   halvedStreak_ = 0;
+}
+
+void PulseProcessor::blankSample() {
+  if (!blanked_) {
+    blanked_ = true;
+    int32_t left = BLANK_DROP_MS - (int32_t)((n_ - lastAcceptIdx_) * (1000 / FS));
+    while (left > 0 && rrCount_ > 0) {
+      rrHead_ = (rrHead_ + RR_N - 1) % RR_N;
+      rrCount_--;
+      left -= rr_[rrHead_];
+    }
+    freshCount_ = 0;
+    outcomes_ = 0;
+    outcomeCount_ = 0;
+    consecutiveRejects_ = 0;
+    refractoryFloor_ = 0;
+  }
+  n_++;
+  markGap();
 }
 
 float PulseProcessor::BandPass::process(float x) {
@@ -128,6 +146,7 @@ void PulseProcessor::startSpo2Interval() {
 
 bool PulseProcessor::addSample(uint32_t red, uint32_t ir) {
   const uint32_t acceptedBefore = accepted_;
+  blanked_ = false;
 
   // --- filter ---
   const float x = (float)ir;
@@ -237,7 +256,7 @@ void PulseProcessor::onPulseEnd() {
   // Too soon after the previous beat: dicrotic notch or noise.
   if (haveLastBeat_) {
     float refractory = REFRACTORY;
-    if (rrCount_ >= 3) refractory = fmaxf(refractory, medianRecent(5) * REFRACTORY_FRAC * FS / 1000.0f);
+    if (freshCount_ >= 3) refractory = fmaxf(refractory, medianRecent(5) * REFRACTORY_FRAC * FS / 1000.0f);
     else refractory = fmaxf(refractory, refractoryFloor_);
     if (t - lastBeatT_ < refractory) return;
   }
@@ -259,7 +278,7 @@ void PulseProcessor::onBeat(double t) {
   const uint16_t rr = (uint16_t)lroundf(fminf(rrMsF, 60000.0f));
 
   bool ok = rr >= RR_MIN_MS && rr <= RR_MAX_MS;
-  if (ok && rrCount_ >= 3) {
+  if (ok && freshCount_ >= 3) {
     const float ref = medianRecent(5);
     ok = fabsf(rr - ref) <= ref * RR_MAX_DEVIATION;
   }
@@ -270,7 +289,7 @@ void PulseProcessor::onBeat(double t) {
     lastAccepted_ = false;
     if (++consecutiveRejects_ >= MAX_CONSECUTIVE_REJECTS) {
       // Probably locked onto a stale rhythm: start the history over.
-      rrCount_ = 0;
+      rrCount_ = freshCount_ = 0;
       consecutiveRejects_ = 0;
     }
     return;
@@ -279,7 +298,7 @@ void PulseProcessor::onBeat(double t) {
   consecutiveRejects_ = 0;
   pushRr(rr);
   lastAcceptIdx_ = (uint32_t)t;
-  if (rrCount_ >= 3) refractoryFloor_ = 0;  // the median takes over
+  if (freshCount_ >= 3) refractoryFloor_ = 0;  // the median takes over
   checkDoubling();
   checkHalving();
 
@@ -312,7 +331,7 @@ float PulseProcessor::waveCorr(int lag, int len) const {
 }
 
 void PulseProcessor::checkDoubling() {
-  if (rrCount_ < DOUBLING_MAX_MULT + 1) return;
+  if (freshCount_ < DOUBLING_MAX_MULT + 1) return;
   const int lag1 = (int)lroundf(medianRecent(5) * FS / 1000.0f);
   if (waveCount_ <= DOUBLING_WINDOW + DOUBLING_MAX_LAG) {
     doubledStreak_ = 0;
@@ -341,7 +360,7 @@ void PulseProcessor::checkDoubling() {
     // Start the history over, and until it holds 3 intervals block peaks
     // closer than 3/4 of the real heartbeat, so only one wave per beat counts.
     doubledStreak_ = 0;
-    rrCount_ = 0;
+    rrCount_ = freshCount_ = 0;
     consecutiveRejects_ = 0;
     lastAccepted_ = false;
     refractoryFloor_ = lagK * DOUBLING_REFRACTORY;
@@ -353,7 +372,7 @@ void PulseProcessor::checkHalving() {
   // Needs a settled history (not right after a doubling restart, whose
   // refractory floor may itself be what blocks the in-between beats: the next
   // checks then catch it) and a full window of waveform.
-  if (rrCount_ < 4) return;
+  if (freshCount_ < 4) return;
   const int lag1 = (int)lroundf(medianRecent(5) * FS / 1000.0f);
   const int lagH = (lag1 + 1) / 2;
   if (lagH < HALVING_MIN_LAG || waveCount_ <= DOUBLING_WINDOW + lag1) {
@@ -369,7 +388,7 @@ void PulseProcessor::checkHalving() {
     // heartbeat, so the beats in between are no longer blocked.
     halvedStreak_ = 0;
     doubledStreak_ = 0;
-    rrCount_ = 0;
+    rrCount_ = freshCount_ = 0;
     consecutiveRejects_ = 0;
     lastAccepted_ = false;
     refractoryFloor_ = lagH * HALVING_REFRACTORY;
@@ -382,12 +401,13 @@ void PulseProcessor::pushRr(uint16_t rr) {
   paired_[rrHead_] = lastAccepted_ && rrCount_ > 0;
   rrHead_ = (rrHead_ + 1) % RR_N;
   if (rrCount_ < RR_N) rrCount_++;
+  if (freshCount_ < RR_N) freshCount_++;
   lastAccepted_ = true;
   accepted_++;
 }
 
 float PulseProcessor::medianRecent(int k) const {
-  if (k > rrCount_) k = rrCount_;
+  if (k > freshCount_) k = freshCount_;
   uint16_t v[8];
   for (int i = 0; i < k; i++) v[i] = rr_[(rrHead_ + RR_N - 1 - i) % RR_N];
   for (int i = 1; i < k; i++) {  // insertion sort, k <= 8
@@ -405,7 +425,7 @@ void PulseProcessor::recordOutcome(bool accepted) {
 }
 
 bool PulseProcessor::hasHeartRate() const {
-  if (rrCount_ < QUALITY_MIN_RR || (n_ - lastAcceptIdx_) >= HR_STALE) return false;
+  if (freshCount_ < QUALITY_MIN_RR || (n_ - lastAcceptIdx_) >= HR_STALE) return false;
   // Looked doubled on the last check: hold off until it is confirmed or cleared.
   if (doubledStreak_ > 0) return false;
   if (halvedStreak_ > 0) return false;  // same for half the rate
@@ -418,7 +438,7 @@ bool PulseProcessor::hasHeartRate() const {
   // ...and the recent intervals must agree with each other. Noise that
   // happens to land in the valid range is scattered; a real rhythm is not.
   const float med = medianRecent(8);
-  const int k = rrCount_ < 8 ? rrCount_ : 8;
+  const int k = freshCount_ < 8 ? freshCount_ : 8;
   float dev[8];
   for (int i = 0; i < k; i++) dev[i] = fabsf(rr_[(rrHead_ + RR_N - 1 - i) % RR_N] - med);
   for (int i = 1; i < k; i++) {  // insertion sort
@@ -432,7 +452,7 @@ bool PulseProcessor::hasHeartRate() const {
 }
 
 float PulseProcessor::heartRate() const {
-  const int k = rrCount_ < HR_WINDOW ? rrCount_ : HR_WINDOW;
+  const int k = freshCount_ < HR_WINDOW ? freshCount_ : HR_WINDOW;
   if (k == 0) return 0;
   uint32_t sum = 0;
   for (int i = 0; i < k; i++) sum += rr_[(rrHead_ + RR_N - 1 - i) % RR_N];

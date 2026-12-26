@@ -82,6 +82,17 @@ int main() {
     check(m.moving(t), "standing up: moving");
   }
 
+  {
+    MotionDetector m(FS, 30, 10000, 200, 2000);
+    uint32_t t = feed(m, 0, 10, none);
+    t = feed(m, t, 4, [](double ts, double &x, double &, double &) { x = 0.15 * sin(2 * M_PI * 2 * ts); });
+    check(m.moving(t) && !m.hard(t), "moderate movement: moving, not hard");
+    t = feed(m, t, 4, [](double ts, double &x, double &, double &) { x = 0.6 * sin(2 * M_PI * 2 * ts); });
+    check(m.hard(t), "clapping: hard");
+    t = feed(m, t, 5, none, 0, 4, 2);
+    check(!m.hard(t), "hard clears a few seconds after stopping");
+  }
+
   printf(failures ? "%d FAILED\n" : "all passed\n", failures);
   return failures ? 1 : 0;
 }

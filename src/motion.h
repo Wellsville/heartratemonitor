@@ -19,10 +19,15 @@
 // No Arduino dependencies, so it can be unit-tested on the host.
 class MotionDetector {
  public:
-  MotionDetector(int sampleRateHz, float thresholdMg, uint32_t holdMs)
+  // hardMg / hardHoldMs: motion strong enough to make the pulse signal
+  // unusable (see hard()). Off by default.
+  MotionDetector(int sampleRateHz, float thresholdMg, uint32_t holdMs,
+                 float hardMg = 1e9f, uint32_t hardHoldMs = 0)
       : rate_(sampleRateHz < 1 ? 1 : sampleRateHz),
         threshold_(thresholdMg),
         hold_(holdMs),
+        hardThreshold_(hardMg),
+        hardHold_(hardHoldMs),
         alpha_(1.0f / (sampleRateHz < 1 ? 1 : sampleRateHz)) {  // ~1 s time constant
     reset();
   }
@@ -35,6 +40,8 @@ class MotionDetector {
     activity_ = -1;
     movedAt_ = 0;
     everMoved_ = false;
+    hardAt_ = 0;
+    everHard_ = false;
   }
 
   // One sample, in g, taken at tMs (millis()).
@@ -59,6 +66,10 @@ class MotionDetector {
         movedAt_ = tMs;
         everMoved_ = true;
       }
+      if (activity_ > hardThreshold_) {
+        hardAt_ = tMs;
+        everHard_ = true;
+      }
       winN_ = 0;
       sumSq_ = 0;
     }
@@ -70,11 +81,16 @@ class MotionDetector {
   float activity() const { return activity_ < 0 ? 0 : activity_; }
   // Moved above the threshold within the hold time.
   bool moving(uint32_t nowMs) const { return everMoved_ && nowMs - movedAt_ < hold_; }
+  // Clapping, waving: beats detected now may be hand movements. The hold
+  // bridges short dips between claps.
+  bool hard(uint32_t nowMs) const { return everHard_ && nowMs - hardAt_ < hardHold_; }
 
  private:
   const int rate_;
   const float threshold_;
   const uint32_t hold_;
+  const float hardThreshold_;
+  const uint32_t hardHold_;
   const float alpha_;
   bool primed_;
   float lx_, ly_, lz_;
@@ -83,4 +99,6 @@ class MotionDetector {
   float activity_;
   uint32_t movedAt_;
   bool everMoved_;
+  uint32_t hardAt_;
+  bool everHard_;
 };

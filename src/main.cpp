@@ -69,7 +69,8 @@ MAX30105 sensor;
 PulseProcessor pulse;
 StressBaseline baseline(BASELINE_SAMPLES, STRESS_FULL_DROP);
 HrReaction reaction(REACTION_WINDOW, REACTION_MIN_SAMPLES, REACTION_FULL_RISE);
-MotionDetector motion(MOTION_SAMPLE_RATE, MOTION_THRESHOLD_MG, MOTION_HOLD_MS);
+MotionDetector motion(MOTION_SAMPLE_RATE, MOTION_THRESHOLD_MG, MOTION_HOLD_MS,
+                      MOTION_HARD_MG, MOTION_HARD_HOLD_MS);
 WiFiClient wifiClient;
 PubSubClient mqtt(wifiClient);
 ESP8266WebServer web(80);
@@ -334,6 +335,8 @@ void setContact(bool on) {
   Serial.println(on ? "Sensor contact: ON" : "Sensor contact: OFF");
 }
 
+bool hardMotion() { return motionOk && motion.hard(millis()); }
+
 void processSample(uint32_t red, uint32_t ir) {
   lastIr = ir;
   lastSampleAt = millis();
@@ -346,7 +349,11 @@ void processSample(uint32_t red, uint32_t ir) {
     contactCounter = 0;
   }
 
-  if (contact) pulse.addSample(red, ir);
+  if (contact) {
+    // Clapping or waving: movements would be counted as beats.
+    if (hardMotion()) pulse.blankSample();
+    else pulse.addSample(red, ir);
+  }
 
 #if DEBUG_PLOT
   Serial.print(ir);
@@ -635,7 +642,7 @@ void handleStatus() {
   const float r = hrv ? pulse.rmssd() : 0;
 
   String j;
-  j.reserve(400);
+  j.reserve(640);
   j += F("{\"device\":\"" DEVICE_ID "\",\"host\":");
   jsonString(j, hostName());
   j += F(",\"name\":");
@@ -654,6 +661,12 @@ void handleStatus() {
   j += contact && motionOk && motion.ready() ? String(lroundf(motion.activity())) : String(F("null"));
   j += F(",\"moving\":");
   j += contact && motionOk && motion.ready() ? (motion.moving(millis()) ? F("true") : F("false")) : F("null");
+  j += F(",\"motionPause\":");
+  j += contact && hardMotion() ? F("true") : F("false");
+  j += F(",\"halfFixes\":");
+  j += pulse.halvingResets();
+  j += F(",\"doubleFixes\":");
+  j += pulse.doublingResets();
   j += F(",\"quality\":");
   j += hrv ? String(lroundf(100 * pulse.hrvQuality())) : String(F("null"));
 #if ENABLE_SPO2
@@ -828,7 +841,7 @@ void publishReadings() {
     }
     if (lastReaction >= 0) Serial.printf("reaction=%d ", lastReaction);
     if (motionOk && motion.ready()) {
-      Serial.printf("motion=%.0fmg%s ", motion.activity(), motion.moving(now) ? " (moving)" : "");
+      Serial.printf("motion=%.0fmg%s ", motion.activity(), hardMotion() ? " (paused)" : motion.moving(now) ? " (moving)" : "");
     }
 #if ENABLE_SPO2
     if (contact && pulse.spo2Ratio() > 0) {
