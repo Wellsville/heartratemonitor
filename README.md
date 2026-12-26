@@ -28,8 +28,8 @@ Readings are only published when the signal is clean enough to trust. When the s
 | [Wemos D1 Mini (ESP8266)](https://www.amazon.com/dp/B0CL9CTXZH) | USB powered |
 | [MAX30102 pulse sensor](https://www.amazon.com/dp/B0FLCWSFBK) | red/IR optical sensor |
 | 4-core cable, up to ~1 m | sensor to board |
-| Velcro strap | holds the sensor on the fingertip |
-| GY-521 (MPU-6050) accelerometer, optional | tells when the viewer's hand is moving: [wiring and setup](docs/motion-sensor.md) |
+| [Black Finger Cot](https://www.amazon.com/dp/B0F7HCCJS2) | holds the sensor on the fingertip |
+| [GY-521 (MPU-6050) accelerometer](https://www.amazon.com/dp/B0943SGP34), optional | tells when the viewer's hand is moving: [wiring and setup](docs/motion-sensor.md) |
 
 ### Wiring
 

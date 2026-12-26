@@ -838,6 +838,7 @@ void publishReadings() {
     }
 #endif
     if (pulse.doublingResets()) Serial.printf("doubled=%u ", pulse.doublingResets());
+    if (pulse.halvingResets()) Serial.printf("halved=%u ", pulse.halvingResets());
     Serial.printf("dropped=%u mqtt=%d\n", droppedSamples, mqtt.connected());
 #endif
   }
