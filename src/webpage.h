@@ -66,6 +66,7 @@ button:disabled{opacity:.5;cursor:default}
  <span id="signal"></span>
  <span id="conn"></span>
 </div>
+<div class="card status"><span id="fixes"></span></div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -102,7 +103,8 @@ async function poll(){
   const st=$('stress');st.textContent=s.stress??'–';st.style.color=s.stress==null?'':color(s.stress);
   $('contact').textContent=s.contact?'Sensor on':'Sensor off';
   $('cdot').style.background=s.contact?'var(--ok)':'var(--dim)';
-  $('signal').textContent=(s.moving?'Moving  ':'')+(s.contact&&s.quality!=null?'Signal '+s.quality+'%':'')+(s.spo2!=null?'  SpO2 '+s.spo2+'%':s.spo2R!=null?'  R '+s.spo2R:'');
+  $('signal').textContent=(s.motionPause?'Paused: hand moving  ':s.moving?'Moving  ':'')+(s.contact&&s.quality!=null?'Signal '+s.quality+'%':'')+(s.spo2!=null?'  SpO2 '+s.spo2+'%':s.spo2R!=null?'  R '+s.spo2R:'');
+  $('fixes').textContent='Rate corrections since power-up: '+s.halfFixes+' half, '+s.doubleFixes+' double';
   const c=s.calibration;ready=c.ready;
   $('calbar').style.width=c.progress+'%';
   $('calbar').style.background=c.ready?'var(--ok)':'var(--acc)';
