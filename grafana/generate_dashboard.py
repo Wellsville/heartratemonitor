@@ -133,7 +133,18 @@ panels = [
              "2 or more at once usually means something happened in the game; one alone may be "
              "someone getting up. On Dec 13 this flagged a GB touchdown, the Bills TD before half, "
              "halftime and a big play with no score marker."),
-  panel("timeseries", "Stress", 0, 29, 24, 8,
+  panel("state-timeline", "Moving", 0, 29, 24, 5,
+        [target(flux("moving", fn="max", fill="null"))], interval="10s",
+        thresholds=[{"color": "transparent", "value": None}, {"color": "orange", "value": 0.5}],
+        options={"showValue": "never", "mergeValues": True, "rowHeight": 0.8,
+                 "legend": {"showLegend": False}},
+        overrides=[{"matcher": {"id": "byType", "options": "number"},
+                    "properties": [{"id": "mappings", "value": [
+                        {"type": "range", "options": {"from": 0.5, "to": 1, "result": {"text": "Moving"}}},
+                        {"type": "range", "options": {"from": 0, "to": 0.4999, "result": {"text": "Still"}}}]}]}],
+        desc="Orange = the viewer's hand moved (accelerometer, boards that have one). A reaction "
+             "peak while moving is likely standing up or walking, not the game."),
+  panel("timeseries", "Stress", 0, 34, 24, 8,
         [target(flux("stress", fn="mean"))], unit="none", mn=0, mx=100, decimals=0,
         thresholds=STRESS_STEPS,
         custom=line(thresholdsStyle={"mode": "area"}, fillOpacity=0, spanNulls=25000), interval="10s",
@@ -142,7 +153,7 @@ panels = [
         options={"legend": {"displayMode": "table", "placement": "right",
                  "calcs": ["lastNotNull", "mean", "max"]},
                  "tooltip": {"mode": "multi", "sort": "desc"}}),
-  panel("timeseries", "HRV (RMSSD) and baseline", 0, 37, 16, 8,
+  panel("timeseries", "HRV (RMSSD) and baseline", 0, 42, 16, 8,
         [target(flux("hrv_rmssd"), "A"),
          target(flux("hrv_baseline", agg=False), "B")],
         unit="ms", decimals=1, custom=line(spanNulls=25000), interval="10s",
@@ -153,7 +164,7 @@ panels = [
         options={"legend": {"displayMode": "list", "placement": "bottom"},
                  "tooltip": {"mode": "multi", "sort": "desc"}},
         desc="Dashed = the baseline learned during calibration. Stress rises as RMSSD falls below it."),
-  panel("state-timeline", "Sensor on", 16, 37, 8, 8,
+  panel("state-timeline", "Sensor on", 16, 42, 8, 8,
         [target(flux("sensor_contact", fn="last", fill="previous"))], interval="1m",
         # Colour from thresholds (works for 1, 1.0 or a 0-1 average).
         thresholds=[{"color": "#3a3f47", "value": None}, {"color": "green", "value": 0.5}],
@@ -164,8 +175,10 @@ panels = [
                         {"type": "range", "options": {"from": 0.5, "to": 1, "result": {"text": "On"}}},
                         {"type": "range", "options": {"from": 0, "to": 0.4999, "result": {"text": "Off"}}}]}]}]),
 ]
-# state-timeline needs fill-forward of sparse on/off changes
-panels[-1]["fieldConfig"]["defaults"]["custom"] = {"fillOpacity": 80, "lineWidth": 0}
+# state-timelines: solid blocks, no lines
+for p in panels:
+    if p["type"] == "state-timeline":
+        p["fieldConfig"]["defaults"]["custom"] = {"fillOpacity": 80, "lineWidth": 0}
 
 dash = {
   "title": "Heart Rate Monitor",

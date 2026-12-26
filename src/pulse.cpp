@@ -45,6 +45,20 @@ constexpr float DOUBLING_MARGIN = 0.4f;   // ...and much worse after one
 constexpr int DOUBLING_CONFIRM = 2;       // consecutive checks before acting
 constexpr float DOUBLING_REFRACTORY = 0.75f;  // of the real interval, on restart
 
+// Halving check, the mirror image. If every other heartbeat is missed (weak
+// beats during hand motion), the detected interval is two heartbeats. Then the
+// refractory period (60% of it) is longer than one heartbeat and blocks every
+// real beat in between, so the detector stays locked at half the rate (seen on
+// two viewers at ~92 bpm reading ~46 for minutes at a time, 16-28% of a game).
+// A false doubling restart on alternating strong/weak beats locks it the same
+// way. When locked, the waveform repeats as well after half a detected interval
+// (one real heartbeat) as after a whole one; on a real rhythm half an interval
+// lands the systolic upstroke on diastole, which correlates poorly.
+constexpr float HALVING_MIN_CORR = 0.6f;  // repeats well after half an interval
+constexpr int HALVING_MIN_LAG = 30;       // real heartbeat >= 300 ms (<= 200 bpm)
+constexpr int HALVING_CONFIRM = 2;        // consecutive checks before acting
+constexpr float HALVING_REFRACTORY = 0.6f;    // of the real interval, on restart
+
 constexpr int HR_WINDOW = 8;              // beats averaged for bpm
 constexpr uint32_t HR_STALE = 4 * PulseProcessor::FS;  // no beat for 4 s
 // Signal-quality gate: only report when the rhythm is believable.
@@ -75,6 +89,7 @@ void PulseProcessor::reset() {
   outcomeCount_ = 0;
   refractoryFloor_ = 0;
   doublingResets_ = 0;
+  halvingResets_ = 0;
   markGap();
 }
 
@@ -89,6 +104,7 @@ void PulseProcessor::markGap() {
   lastPeakIdx_ = n_;
   waveCount_ = 0;
   doubledStreak_ = 0;
+  halvedStreak_ = 0;
 }
 
 float PulseProcessor::BandPass::process(float x) {
@@ -265,6 +281,7 @@ void PulseProcessor::onBeat(double t) {
   lastAcceptIdx_ = (uint32_t)t;
   if (rrCount_ >= 3) refractoryFloor_ = 0;  // the median takes over
   checkDoubling();
+  checkHalving();
 
   // One ratio of ratios per clean beat interval. RMS of the band-passed
   // signal stands in for the AC amplitude; with the same filter and pulse
@@ -332,6 +349,34 @@ void PulseProcessor::checkDoubling() {
   }
 }
 
+void PulseProcessor::checkHalving() {
+  // Needs a settled history (not right after a doubling restart, whose
+  // refractory floor may itself be what blocks the in-between beats: the next
+  // checks then catch it) and a full window of waveform.
+  if (rrCount_ < 4) return;
+  const int lag1 = (int)lroundf(medianRecent(5) * FS / 1000.0f);
+  const int lagH = (lag1 + 1) / 2;
+  if (lagH < HALVING_MIN_LAG || waveCount_ <= DOUBLING_WINDOW + lag1) {
+    halvedStreak_ = 0;
+    return;
+  }
+  if (waveCorr(lagH, DOUBLING_WINDOW) < HALVING_MIN_CORR) {
+    halvedStreak_ = 0;
+    return;
+  }
+  if (++halvedStreak_ >= HALVING_CONFIRM) {
+    // Start the history over with a refractory period that fits the real
+    // heartbeat, so the beats in between are no longer blocked.
+    halvedStreak_ = 0;
+    doubledStreak_ = 0;
+    rrCount_ = 0;
+    consecutiveRejects_ = 0;
+    lastAccepted_ = false;
+    refractoryFloor_ = lagH * HALVING_REFRACTORY;
+    halvingResets_++;
+  }
+}
+
 void PulseProcessor::pushRr(uint16_t rr) {
   rr_[rrHead_] = rr;
   paired_[rrHead_] = lastAccepted_ && rrCount_ > 0;
@@ -363,6 +408,7 @@ bool PulseProcessor::hasHeartRate() const {
   if (rrCount_ < QUALITY_MIN_RR || (n_ - lastAcceptIdx_) >= HR_STALE) return false;
   // Looked doubled on the last check: hold off until it is confirmed or cleared.
   if (doubledStreak_ > 0) return false;
+  if (halvedStreak_ > 0) return false;  // same for half the rate
 
   // Most recent beats must have passed validation...
   if (outcomeCount_ >= QUALITY_WINDOW) {

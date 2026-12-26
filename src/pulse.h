@@ -59,6 +59,9 @@ class PulseProcessor {
   // Times the detector was found counting two beats per heartbeat and was
   // restarted (logged; should stay at or near 0).
   uint32_t doublingResets() const { return doublingResets_; }
+  // Times the detector was found counting every other heartbeat (half the
+  // heart rate) and was restarted (logged; should stay at or near 0).
+  uint32_t halvingResets() const { return halvingResets_; }
   float filtered() const { return y_; }  // for plotting / tuning
 
  private:
@@ -69,6 +72,7 @@ class PulseProcessor {
   int successiveDiffs(double &sumSq) const;
   void recordOutcome(bool accepted);
   void checkDoubling();
+  void checkHalving();
   float waveCorr(int lag, int len) const;
 
   uint32_t n_;           // samples since reset
@@ -104,6 +108,8 @@ class PulseProcessor {
   int doubledStreak_;        // consecutive checks that looked doubled
   float refractoryFloor_;    // samples; set after a doubling restart
   uint32_t doublingResets_;
+  int halvedStreak_;         // consecutive checks that looked halved
+  uint32_t halvingResets_;
 
   // R-R history
   uint16_t rr_[RR_N];
